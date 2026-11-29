@@ -259,7 +259,7 @@ DEFAULT_SETTINGS = {
     "flash_attn": True,
     "show_reasoning": False,
     "ui_theme": "ghost-cyan",
-    "ui_icon_style": "custom",
+    "ui_icon_style": "auto",
     "temperature": 0.7,
     "top_p": 0.95,
     "min_p": 0.05,
@@ -1124,7 +1124,7 @@ class LoaderSettings(BaseModel):
     flash_attn: bool = True
     show_reasoning: bool = False
     ui_theme: Literal["ghost-cyan", "paper-light", "phosphor-amber", "blood-moon", "stealth-mono"] = "ghost-cyan"
-    ui_icon_style: Literal["custom", "auto", "minimal"] = "custom"
+    ui_icon_style: Literal["auto", "custom", "minimal"] = "auto"
     temperature: float = Field(default=0.7, ge=0.0, le=2.0)
     top_p: float = Field(default=0.95, ge=0.0, le=1.0)
     min_p: float = Field(default=0.05, ge=0.0, le=1.0)

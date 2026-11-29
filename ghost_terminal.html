@@ -958,8 +958,8 @@
                 <div class="control-group">
                     <label for="ui-icon-style-select">Sidebar Icon Pack</label>
                     <select id="ui-icon-style-select" onchange="previewAppearanceSettings()">
+                        <option value="auto">Auto (Custom on GHoSt Cyan, Minimal Line Icons elsewhere)</option>
                         <option value="custom">Custom Folder Icons (assets/icons/)</option>
-                        <option value="auto">Auto (Custom on GHoSt Cyan, Line SVG elsewhere)</option>
                         <option value="minimal">Minimal Monochrome Line Icons</option>
                     </select>
                 </div>
@@ -1064,9 +1064,9 @@
         return theme === "ghost-cyan" ? "custom" : "minimal";
     }
 
-    function applyThemeAndIcons(theme, iconStyle = "custom", persistLocal = true) {
+    function applyThemeAndIcons(theme, iconStyle = "auto", persistLocal = true) {
         const safeTheme = VALID_UI_THEMES.has(theme) ? theme : "ghost-cyan";
-        const safeIconStyle = VALID_ICON_STYLES.has(iconStyle) ? iconStyle : "custom";
+        const safeIconStyle = VALID_ICON_STYLES.has(iconStyle) ? iconStyle : "auto";
         const resolvedIcons = resolveIconPack(safeTheme, safeIconStyle);
         document.documentElement.dataset.theme = safeTheme;
         document.documentElement.dataset.icons = resolvedIcons;
@@ -1089,12 +1089,12 @@
                 return;
             }
         } catch (e) {}
-        applyThemeAndIcons("ghost-cyan", "custom", false);
+        applyThemeAndIcons("ghost-cyan", "auto", false);
     })();
 
     function previewAppearanceSettings() {
         const theme = el("ui-theme-select")?.value || "ghost-cyan";
-        const iconStyle = el("ui-icon-style-select")?.value || "custom";
+        const iconStyle = el("ui-icon-style-select")?.value || "auto";
         applyThemeAndIcons(theme, iconStyle, false);
     }
 
@@ -1259,7 +1259,7 @@
             flash_attn: el("flash-attn").checked,
             show_reasoning: el("show-reasoning").checked,
             ui_theme: el("ui-theme-select")?.value || (lastSettings && lastSettings.ui_theme) || "ghost-cyan",
-            ui_icon_style: el("ui-icon-style-select")?.value || (lastSettings && lastSettings.ui_icon_style) || "custom",
+            ui_icon_style: el("ui-icon-style-select")?.value || (lastSettings && lastSettings.ui_icon_style) || "auto",
             temperature: Number(el("temp-slider").value),
             top_p: Number(el("top-slider").value),
             min_p: Number(el("min-p").value),
@@ -1285,7 +1285,7 @@
         syncShowReasoning(s.show_reasoning === true);
         if (s.tts_voice) syncVoiceSelect(s.tts_voice);
         const theme = VALID_UI_THEMES.has(s.ui_theme) ? s.ui_theme : "ghost-cyan";
-        const iconStyle = VALID_ICON_STYLES.has(s.ui_icon_style) ? s.ui_icon_style : "custom";
+        const iconStyle = VALID_ICON_STYLES.has(s.ui_icon_style) ? s.ui_icon_style : "auto";
         if (el("ui-theme-select")) el("ui-theme-select").value = theme;
         if (el("ui-icon-style-select")) el("ui-icon-style-select").value = iconStyle;
         applyThemeAndIcons(theme, iconStyle, true);
@@ -2095,7 +2095,7 @@
             : (document.documentElement.dataset.theme || "ghost-cyan");
         const iconStyle = (lastSettings && VALID_ICON_STYLES.has(lastSettings.ui_icon_style))
             ? lastSettings.ui_icon_style
-            : "custom";
+            : "auto";
         if (el("ui-theme-select")) el("ui-theme-select").value = theme;
         if (el("ui-icon-style-select")) el("ui-icon-style-select").value = iconStyle;
         if (el("app-tts-voice") && el("tts-voice")) el("app-tts-voice").value = el("tts-voice").value;
@@ -2109,7 +2109,7 @@
         if (revertPreview && lastSettings) {
             applyThemeAndIcons(lastSettings.ui_theme, lastSettings.ui_icon_style, false);
             if (el("ui-theme-select")) el("ui-theme-select").value = lastSettings.ui_theme || "ghost-cyan";
-            if (el("ui-icon-style-select")) el("ui-icon-style-select").value = lastSettings.ui_icon_style || "custom";
+            if (el("ui-icon-style-select")) el("ui-icon-style-select").value = lastSettings.ui_icon_style || "auto";
         }
         el("app-settings-modal").style.display = "none";
     }

@@ -358,7 +358,7 @@ class RegressionTests(unittest.TestCase):
 
         default_cfg = LoaderSettings()
         self.assertEqual(default_cfg.ui_theme, "ghost-cyan")
-        self.assertEqual(default_cfg.ui_icon_style, "custom")
+        self.assertEqual(default_cfg.ui_icon_style, "auto")
 
         for theme in ("ghost-cyan", "paper-light", "phosphor-amber", "blood-moon", "stealth-mono"):
             for style in ("custom", "auto", "minimal"):
@@ -434,6 +434,10 @@ class RegressionTests(unittest.TestCase):
             'html[data-theme="blood-moon"]',
             'html[data-theme="stealth-mono"]',
             'id="ui-theme-select"',
+            'id="ui-icon-style-select"',
+            'theme === "ghost-cyan" ? "custom" : "minimal"',
+            'class="rail-ghost-svg icon-min"',
+            'class="icon-min"',
             'id="model-badge"',
             'id="telemetry-pill"',
             'id="flash-attn"',
