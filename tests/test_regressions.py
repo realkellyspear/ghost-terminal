@@ -23,6 +23,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr, Validat
 
 import build_terminal
 import package_release
+import terminal_web
 
 
 def load_server_constants(*names):
@@ -458,8 +459,188 @@ class RegressionTests(unittest.TestCase):
             "openMemoriesModal",
             "openArchiveModal",
             "openRemoteModal",
+            "saveAttachmentToArchive",
         ):
             self.assertNotIn(forbidden, html)
+
+    def test_vision_pairing_and_multimodal_sanitization(self):
+        ns = load_server_parts(
+            "_VISION_MODEL_RE",
+            "_MMPROJ_IGNORE_TOKENS",
+            "_QUANT_SUFFIX_RE",
+            "_SAFE_DATA_IMAGE_URL_RE",
+            "_MAX_IMAGE_DATA_URL_CHARS",
+            "_MAX_IMAGES_PER_MESSAGE",
+            "_is_mmproj_filename",
+            "_looks_like_vision_model",
+            "_family_tokens",
+            "scan_mmproj_files",
+            "_find_paired_mmproj",
+            "_sanitize_message_content",
+            extra={"GIB": 1024 ** 3, "HTTPException": HTTPError},
+        )
+        self.assertTrue(ns["_is_mmproj_filename"]("mmproj-Qwen3-VL-8B-f16.gguf"))
+        self.assertFalse(ns["_is_mmproj_filename"]("Qwen3-14B-Q5_K_M.gguf"))
+        self.assertTrue(ns["_looks_like_vision_model"]("Qwen3-VL-8B-Instruct-Q5_K_M.gguf"))
+        self.assertFalse(ns["_looks_like_vision_model"]("Qwen3-14B-Q5_K_M.gguf"))
+
+        with tempfile.TemporaryDirectory() as directory:
+            model_dir = Path(directory)
+            (model_dir / "Qwen3-VL-8B-Instruct-Q5_K_M.gguf").write_bytes(b"model")
+            (model_dir / "mmproj-Qwen3-VL-8B-Instruct-f16.gguf").write_bytes(b"mmproj")
+            ns["MODEL_DIR"] = model_dir
+            self.assertEqual(
+                ns["_find_paired_mmproj"]("Qwen3-VL-8B-Instruct-Q5_K_M.gguf", "auto"),
+                "mmproj-Qwen3-VL-8B-Instruct-f16.gguf",
+            )
+            self.assertIsNone(ns["_find_paired_mmproj"]("Qwen3-VL-8B-Instruct-Q5_K_M.gguf", "none"))
+
+        safe_img = "data:image/png;base64,iVBORw0KGgo="
+        mixed = [
+            {"type": "text", "text": "Describe this"},
+            {"type": "image_url", "image_url": {"url": safe_img}},
+            {"type": "image_url", "image_url": {"url": "http://127.0.0.1/evil.png"}},
+        ]
+        cleaned_vision = ns["_sanitize_message_content"](mixed, keep_images=True)
+        self.assertEqual(len(cleaned_vision), 2)
+        self.assertEqual(cleaned_vision[1]["image_url"]["url"], safe_img)
+        cleaned_text_only = ns["_sanitize_message_content"](mixed, keep_images=False)
+        self.assertEqual(cleaned_text_only, "Describe this")
+
+    def test_loader_settings_and_requests_support_vision_and_web_fields(self):
+        constants = load_server_constants(
+            "DEFAULT_N_CTX",
+            "MIN_N_CTX",
+            "MAX_N_CTX",
+            "MAX_UI_MAX_TOKENS",
+            "DEFAULT_SETTINGS",
+        )
+        ns = load_server_parts(
+            "ChatFormat",
+            "LoadRequest",
+            "PreflightRequest",
+            "LoaderSettings",
+            extra=constants,
+        )
+        cfg = ns["LoaderSettings"]()
+        self.assertEqual(cfg.mmproj_model, "auto")
+        self.assertFalse(cfg.web_enabled)
+        self.assertEqual(cfg.web_provider, "auto")
+        self.assertEqual(cfg.web_search_mode, "smart")
+        self.assertTrue(cfg.web_cite_sources)
+
+        updated = ns["LoaderSettings"](
+            mmproj_model="mmproj-gemma-3-f16.gguf",
+            web_enabled=True,
+            web_provider="searxng",
+            web_searxng_url="http://127.0.0.1:8888",
+            web_search_mode="url_only",
+        )
+        self.assertEqual(updated.mmproj_model, "mmproj-gemma-3-f16.gguf")
+        self.assertTrue(updated.web_enabled)
+        self.assertEqual(updated.web_provider, "searxng")
+
+        req = ns["LoadRequest"](model="model.gguf", mmproj_model="none")
+        pre = ns["PreflightRequest"](model="model.gguf", mmproj_model="auto")
+        self.assertEqual(req.mmproj_model, "none")
+        self.assertEqual(pre.mmproj_model, "auto")
+
+    def test_stream_generator_forwards_turn_meta_sources_and_image_tokens(self):
+        chunks_in = [{"choices": [{"delta": {"content": "Grounded reply."}, "finish_reason": "stop"}]}]
+        state = types.SimpleNamespace(
+            llm=types.SimpleNamespace(create_chat_completion=lambda **kwargs: iter(chunks_in)),
+            abort_requested=False,
+            loaded_context_size=8192,
+            loaded_vram_bytes=2 * 1024 ** 3,
+            loaded_gpu_layers=20,
+            last_turn_meta={
+                "sources": [{"title": "Example", "url": "https://example.com"}],
+                "warnings": [],
+            },
+            end_generation=lambda generation_id: None,
+        )
+        ns = load_server_parts("_ThinkGate", "_sse", "_stream_generator", extra={
+            "STATE": state,
+            "ChatRequest": object,
+            "time": time,
+            "json": json,
+            "log": logging.getLogger("tests"),
+            "_chat_completion_args": lambda req, messages: {},
+        })
+        req = types.SimpleNamespace(model="vision.gguf")
+        multimodal_messages = [{
+            "role": "user",
+            "content": [
+                {"type": "text", "text": "What is shown?"},
+                {"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}},
+            ],
+        }]
+        emitted = list(ns["_stream_generator"](req, multimodal_messages, 7, False))
+        meta_events = [
+            json.loads(item[6:].strip())
+            for item in emitted
+            if item.startswith("data: {") and '"ghost_meta"' in item
+        ]
+        self.assertEqual(len(meta_events), 1)
+        meta = meta_events[0]["ghost_meta"]
+        self.assertEqual(meta["sources"][0]["url"], "https://example.com")
+        self.assertGreaterEqual(meta["prompt_tokens_est"], 256)
+
+    def test_terminal_web_ssrf_guard_and_intent_helpers(self):
+        for unsafe in (
+            "http://127.0.0.1:8000/",
+            "http://localhost/admin",
+            "http://169.254.169.254/latest/meta-data",
+            "file:///C:/Windows/win.ini",
+        ):
+            with self.assertRaises(terminal_web.UnsafeURLError):
+                terminal_web.validate_public_url(unsafe)
+
+        urls = terminal_web.extract_urls_from_text("Check https://example.com/a, and https://example.org/b.")
+        self.assertEqual(urls, ["https://example.com/a", "https://example.org/b"])
+        self.assertFalse(terminal_web.has_external_web_intent("hey, good morning!"))
+        self.assertTrue(terminal_web.has_external_web_intent("search for llama.cpp release notes"))
+        self.assertIn("Live web snippets", terminal_web.build_web_grounding_note(cite_sources=True))
+
+    def test_document_extraction_and_condensing(self):
+        ns = load_server_parts(
+            "MAX_DOC_UPLOAD_BYTES",
+            "_SUPPORTED_TEXT_DOC_EXTS",
+            "_SUPPORTED_HTML_DOC_EXTS",
+            "_extract_document_text",
+            "_condense_document_for_chat",
+            extra={"json": json, "html_to_clean_text": terminal_web.html_to_clean_text},
+        )
+        self.assertEqual(ns["_extract_document_text"]("notes.txt", b"Hello GHoSt"), "Hello GHoSt")
+        self.assertIn('"alpha": 1', ns["_extract_document_text"]("cfg.json", b'{"alpha": 1}'))
+        self.assertIn("Body prose", ns["_extract_document_text"]("page.html", b"<html><title>T</title><body><p>Body prose</p></body></html>"))
+        with self.assertRaises(ValueError):
+            ns["_extract_document_text"]("app.exe", b"MZ\x00\x00")
+        long_text = "A" * 20000
+        condensed = ns["_condense_document_for_chat"]("big.txt", long_text)
+        self.assertIn("OPENING SECTION", condensed)
+        self.assertIn("CLOSING SECTION", condensed)
+        self.assertLess(len(condensed), len(long_text))
+
+    def test_ui_exposes_vision_documents_and_opt_in_web(self):
+        html = (Path(__file__).resolve().parents[1] / "ghost_terminal.html").read_text(encoding="utf-8")
+        for token in (
+            'id="mmproj-select"',
+            'id="chat-file-input"',
+            'id="chat-image-input"',
+            'id="attach-file-button"',
+            'id="attach-image-button"',
+            'id="web-toggle-button"',
+            'id="web-enabled"',
+            'id="web-provider"',
+            'id="web-search-mode"',
+            'id="chat-attachments-bar"',
+            "handleChatFileSelect",
+            "handleChatImageSelect",
+            "chat-attachment-card",
+            "source-chip",
+        ):
+            self.assertIn(token, html)
 
     def test_release_staging_preserves_nested_icon_assets(self):
         with tempfile.TemporaryDirectory() as directory:

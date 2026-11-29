@@ -632,7 +632,124 @@
             align-items: flex-end;
             flex-shrink: 0;
         }
-        input[type="text"], input[type="number"], textarea, select {
+        #chat-attachments-bar {
+            width: min(1000px, calc(100% - 32px));
+            margin: 0 auto;
+            padding: 8px 0 0;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            flex-shrink: 0;
+        }
+        .attachment-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 5px 10px;
+            border: 1px solid var(--line);
+            border-radius: 999px;
+            background: var(--accent-soft);
+            font-size: 12px;
+        }
+        .attachment-chip button {
+            padding: 2px 8px;
+            font-size: 11px;
+            border-radius: 999px;
+        }
+        .img-thumb-preview {
+            width: 24px;
+            height: 24px;
+            border-radius: 4px;
+            object-fit: cover;
+            border: 1px solid var(--accent-border);
+        }
+        .msg-image-grid {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 6px;
+        }
+        .msg-image-preview {
+            max-width: 220px;
+            max-height: 180px;
+            border-radius: 8px;
+            border: 1px solid var(--line);
+            object-fit: cover;
+        }
+        details.chat-attachment-card {
+            margin: 0 0 8px 0;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            background: var(--accent-soft);
+            padding: 6px 10px;
+            font-size: 12px;
+        }
+        details.chat-attachment-card summary {
+            cursor: pointer;
+            font-weight: 600;
+            color: var(--cyan);
+            user-select: none;
+        }
+        details.chat-attachment-card pre {
+            margin: 8px 0 0 0;
+            max-height: 220px;
+            overflow-y: auto;
+            white-space: pre-wrap;
+            word-break: break-word;
+            font-family: inherit;
+            font-size: 12px;
+            opacity: 0.92;
+        }
+        .web-pill {
+            font-size: 11.5px;
+            font-weight: 700;
+            padding: 7px 11px;
+            border-radius: 999px;
+            border: 1px solid var(--line);
+            background: var(--panel-raised);
+            color: var(--muted);
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+        .web-pill.on {
+            border-color: var(--aqua);
+            color: var(--aqua);
+            background: var(--accent-soft-strong);
+        }
+        #attach-file-button, #attach-image-button {
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+        .source-chips-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin-top: 4px;
+        }
+        .source-chip {
+            display: inline-block;
+            font-size: 11px;
+            padding: 2px 8px;
+            border-radius: 999px;
+            border: 1px solid var(--line);
+            background: var(--accent-soft);
+            color: var(--aqua);
+            text-decoration: none;
+            max-width: 260px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .source-chip:hover {
+            border-color: var(--cyan);
+            color: var(--text);
+        }
+        .msg-meta-note {
+            font-size: 11px;
+            color: var(--warn);
+            margin-top: 2px;
+        }
+        input[type="text"], input[type="number"], input[type="password"], input[type="url"], textarea, select {
             background: var(--panel-raised);
             color: var(--text);
             border: 1px solid var(--line);
@@ -753,7 +870,10 @@
             header { padding: 8px 12px; gap: 8px; }
             .control-grid { grid-template-columns: 1fr; }
             #chat-container { width: calc(100% - 20px); padding: 14px 0; }
-            #input-area { width: calc(100% - 20px); }
+            #chat-attachments-bar { width: calc(100% - 20px); }
+            #input-area { width: calc(100% - 20px); flex-wrap: wrap; }
+            #user-input { flex-basis: 100%; order: 4; }
+            #send-button { order: 5; margin-left: auto; }
             .message { max-width: 94%; }
             .message-actions { opacity: 0.9; }
             #status-indicator { margin-left: 0; }
@@ -819,7 +939,13 @@
 
 <div id="chat-container"></div>
 
+<div id="chat-attachments-bar" style="display: none;"></div>
 <div id="input-area">
+    <input type="file" id="chat-file-input" multiple accept=".pdf,.txt,.md,.csv,.json,.log,.py,.html,.htm,.xml,.yaml,.yml" style="display: none;" onchange="handleChatFileSelect(this.files)">
+    <input type="file" id="chat-image-input" multiple accept="image/*" style="display: none;" onchange="handleChatImageSelect(this.files)">
+    <button id="attach-file-button" class="secondary" type="button" onclick="document.getElementById('chat-file-input').click()" title="Attach PDF, HTML, code, CSV, JSON, or text files to chat">[ + FILE ]</button>
+    <button id="attach-image-button" class="secondary" type="button" onclick="document.getElementById('chat-image-input').click()" title="Attach images (or paste screenshot with Ctrl+V) for Vision models">[ + IMG ]</button>
+    <button id="web-toggle-button" class="web-pill" type="button" onclick="toggleWebAccess()" title="Opt-in live web search &amp; URL reader (OFF by default)">WEB: OFF</button>
     <textarea id="user-input" rows="1" placeholder="Say something..." onkeydown="if(event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); sendMessage(); }"></textarea>
     <button id="send-button" onclick="sendMessage()">SEND</button>
 </div>
@@ -843,6 +969,15 @@
                 <button id="mount-btn" onclick="loadSelectedModel()">MOUNT</button>
                 <button id="unload-btn" onclick="unloadSelectedModel()" class="secondary">UNLOAD</button>
             </div>
+        </div>
+
+        <div class="control-group">
+            <label for="mmproj-select">Vision Projector (<code>mmproj*.gguf</code> &mdash; optional for image input)</label>
+            <select id="mmproj-select" onchange="updateMmprojHint()">
+                <option value="auto">Auto-detect matching mmproj (Recommended)</option>
+                <option value="none">Disabled (Text-only mode)</option>
+            </select>
+            <small id="vision-status-note">Auto-pairs matching <code>*mmproj*.gguf</code> projectors placed in <code>./ghost_models</code> for multimodal vision models.</small>
         </div>
 
         <div class="control-grid">
@@ -984,6 +1119,42 @@
             </div>
         </div>
 
+        <div class="section-card">
+            <strong class="section-title">Opt-In Live Web Search &amp; URL Reader</strong>
+            <div class="control-grid">
+                <div class="control-group">
+                    <label><input type="checkbox" id="web-enabled" onchange="updateWebToggleButton()"> Enable Live Web Access (Search &amp; Pasted URLs)</label>
+                    <label style="margin-top: 6px;"><input type="checkbox" id="web-cite-sources" checked> Show clickable source links under web-grounded replies</label>
+                </div>
+                <div class="control-group">
+                    <label for="web-provider">Search Provider</label>
+                    <select id="web-provider" onchange="updateWebProviderFields()">
+                        <option value="auto">Auto (Free DuckDuckGo + Wikipedia, no key)</option>
+                        <option value="searxng">Self-Hosted SearXNG JSON Endpoint</option>
+                        <option value="brave">Brave Search API Key</option>
+                        <option value="tavily">Tavily AI Search API Key</option>
+                    </select>
+                    <label for="web-search-mode" style="margin-top: 6px;">When to Search (while Web is ON)</label>
+                    <select id="web-search-mode">
+                        <option value="smart">Smart (only external facts / pasted URLs)</option>
+                        <option value="always">Always search every prompt</option>
+                        <option value="url_only">Only read explicit pasted URLs</option>
+                    </select>
+                </div>
+            </div>
+            <div class="control-grid">
+                <div class="control-group" id="web-searxng-group" style="display: none;">
+                    <label for="web-searxng-url">SearXNG Base URL</label>
+                    <input type="url" id="web-searxng-url" placeholder="http://127.0.0.1:8888">
+                </div>
+                <div class="control-group" id="web-apikey-group" style="display: none;">
+                    <label for="web-api-key">Search Provider API Key</label>
+                    <input type="password" id="web-api-key" placeholder="Stored only in local ghost_terminal_settings.json">
+                </div>
+            </div>
+            <small>Strictly OFF by default. Private local URLs (`127.0.0.1`, `192.168.*`, `.local`) are always blocked by the SSRF guard.</small>
+        </div>
+
         <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
             <button onclick="saveAppSettingsAndClose()">SAVE SETTINGS &amp; CLOSE</button>
             <button class="secondary" onclick="closeAppSettingsModal(true)">CANCEL</button>
@@ -1041,7 +1212,11 @@
     const RAIL_STORAGE_KEY = "ghost_terminal_rail_expanded";
 
     let currentModel = "";
+    let currentVisionCapable = false;
+    let availableModels = [];
+    let availableMmprojs = [];
     const conversation = [];
+    let pendingAttachments = [];
     let editingIndex = null;
     let isGenerating = false;
     let lastSettings = null;
@@ -1200,13 +1375,13 @@
         body: JSON.stringify(body)
     });
 
-    function updateModelBadge(modelName) {
+    function updateModelBadge(modelName, visionCapable = currentVisionCapable) {
         const badge = el("model-badge");
         if (!badge) return;
         if (modelName) {
-            badge.innerText = modelName;
+            badge.innerText = visionCapable ? `${modelName} \u00b7 VISION` : modelName;
             badge.classList.add("active");
-            badge.title = `Active GGUF model: ${modelName} — click to open CONFIG`;
+            badge.title = `Active GGUF model: ${modelName}${visionCapable ? " (Vision enabled)" : ""} — click to open CONFIG`;
         } else {
             badge.innerText = "NO MODEL LOADED";
             badge.classList.remove("active");
@@ -1253,6 +1428,7 @@
     function readSettings() {
         return {
             model: el("model-select").value || (lastSettings && lastSettings.model) || "",
+            mmproj_model: el("mmproj-select")?.value || (lastSettings && lastSettings.mmproj_model) || "auto",
             chat_format: el("chat-format").value,
             system_prompt: el("system-prompt").value,
             tts_voice: el("tts-voice").value || "silas",
@@ -1260,6 +1436,12 @@
             show_reasoning: el("show-reasoning").checked,
             ui_theme: el("ui-theme-select")?.value || (lastSettings && lastSettings.ui_theme) || "ghost-cyan",
             ui_icon_style: el("ui-icon-style-select")?.value || (lastSettings && lastSettings.ui_icon_style) || "auto",
+            web_enabled: Boolean(el("web-enabled")?.checked),
+            web_provider: el("web-provider")?.value || (lastSettings && lastSettings.web_provider) || "auto",
+            web_searxng_url: (el("web-searxng-url")?.value || "").trim(),
+            web_api_key: el("web-api-key")?.value || "",
+            web_search_mode: el("web-search-mode")?.value || (lastSettings && lastSettings.web_search_mode) || "smart",
+            web_cite_sources: el("web-cite-sources") ? el("web-cite-sources").checked : true,
             temperature: Number(el("temp-slider").value),
             top_p: Number(el("top-slider").value),
             min_p: Number(el("min-p").value),
@@ -1278,8 +1460,40 @@
         el(labelId).innerText = digits === undefined ? value : Number(value).toFixed(digits);
     }
 
+    function updateWebProviderFields() {
+        const provider = el("web-provider")?.value || "auto";
+        if (el("web-searxng-group")) el("web-searxng-group").style.display = provider === "searxng" ? "flex" : "none";
+        if (el("web-apikey-group")) el("web-apikey-group").style.display = (provider === "brave" || provider === "tavily") ? "flex" : "none";
+    }
+
+    function updateWebToggleButton() {
+        const enabled = Boolean(el("web-enabled")?.checked);
+        const btn = el("web-toggle-button");
+        if (!btn) return;
+        btn.classList.toggle("on", enabled);
+        btn.innerText = enabled ? "WEB: ON" : "WEB: OFF";
+        btn.title = enabled
+            ? "Live web search & URL reader ON (click to disable)"
+            : "Live web search & URL reader OFF (click to enable)";
+    }
+
+    async function toggleWebAccess() {
+        const chk = el("web-enabled");
+        if (!chk) return;
+        chk.checked = !chk.checked;
+        updateWebToggleButton();
+        try {
+            await persistSettings();
+        } catch (e) {
+            chk.checked = !chk.checked;
+            updateWebToggleButton();
+            alert(`Could not save web setting: ${e.message}`);
+        }
+    }
+
     function writeSettings(s) {
         el("system-prompt").value = s.system_prompt || "";
+        if (el("mmproj-select") && s.mmproj_model) el("mmproj-select").value = s.mmproj_model;
         el("chat-format").value = s.chat_format || "auto";
         el("flash-attn").checked = s.flash_attn !== false;
         syncShowReasoning(s.show_reasoning === true);
@@ -1289,6 +1503,14 @@
         if (el("ui-theme-select")) el("ui-theme-select").value = theme;
         if (el("ui-icon-style-select")) el("ui-icon-style-select").value = iconStyle;
         applyThemeAndIcons(theme, iconStyle, true);
+        if (el("web-enabled")) el("web-enabled").checked = Boolean(s.web_enabled);
+        if (el("web-cite-sources")) el("web-cite-sources").checked = s.web_cite_sources !== false;
+        if (el("web-provider")) el("web-provider").value = s.web_provider || "auto";
+        if (el("web-searxng-url")) el("web-searxng-url").value = s.web_searxng_url || "";
+        if (el("web-api-key")) el("web-api-key").value = s.web_api_key || "";
+        if (el("web-search-mode")) el("web-search-mode").value = s.web_search_mode || "smart";
+        updateWebProviderFields();
+        updateWebToggleButton();
         setSlider("temp-slider", "temp-val", s.temperature ?? 0.7);
         setSlider("top-slider", "top-val", s.top_p ?? 0.95);
         setSlider("min-p", "min-p-val", s.min_p ?? 0.05);
@@ -1299,6 +1521,7 @@
         el("max-tokens").value = s.max_tokens ?? 512;
         el("stop-sequences").value = s.stop_sequences || "";
         el("context-size").value = s.n_ctx ?? 8192;
+        updateMmprojHint();
     }
 
     function setStatus(text, color = "var(--muted)") {
@@ -1312,6 +1535,8 @@
     function setChatEnabled(enabled) {
         el("user-input").disabled = !enabled;
         el("send-button").disabled = !enabled;
+        if (el("attach-file-button")) el("attach-file-button").disabled = !enabled;
+        if (el("attach-image-button")) el("attach-image-button").disabled = !enabled;
     }
 
     async function persistSettings() {
@@ -1341,22 +1566,72 @@
         } catch (e) { /* keep defaults */ }
     }
 
+    function updateMmprojHint() {
+        const note = el("vision-status-note");
+        const mmSel = el("mmproj-select");
+        const modelSel = el("model-select");
+        if (!note || !mmSel || !modelSel) return;
+        const selectedModel = availableModels.find(m => m.id === modelSel.value);
+        const choice = mmSel.value || "auto";
+        if (choice === "none") {
+            note.innerText = "Vision projector disabled (text-only mode).";
+            return;
+        }
+        if (choice !== "auto") {
+            note.innerText = `Will mount ${choice} alongside the model for vision input.`;
+            return;
+        }
+        if (selectedModel && selectedModel.auto_mmproj) {
+            note.innerText = `Auto-paired vision projector: ${selectedModel.auto_mmproj}`;
+        } else if (selectedModel && selectedModel.vision_likely) {
+            note.innerText = "Vision-family model detected, but no matching *mmproj*.gguf file was found in ./ghost_models.";
+        } else {
+            note.innerText = "Auto-pairs matching *mmproj*.gguf projectors placed in ./ghost_models for multimodal vision models.";
+        }
+    }
+
     async function fetchModels() {
         try {
             const data = await api("/models");
+            availableModels = Array.isArray(data.data) ? data.data : [];
+            availableMmprojs = Array.isArray(data.mmprojs) ? data.mmprojs : [];
             const select = el("model-select");
             select.innerHTML = "";
-            data.data.forEach(m => {
+            availableModels.forEach(m => {
                 const opt = document.createElement("option");
                 opt.value = m.id;
-                opt.innerText = `${m.id} (file ${m.file_size_gib} GiB)`;
+                const visionTag = m.auto_mmproj ? " [VISION]" : "";
+                opt.innerText = `${m.id} (file ${m.file_size_gib} GiB)${visionTag}`;
                 select.appendChild(opt);
             });
-            if (lastSettings && lastSettings.model && data.data.some(m => m.id === lastSettings.model)) {
+            if (lastSettings && lastSettings.model && availableModels.some(m => m.id === lastSettings.model)) {
                 select.value = lastSettings.model;
             }
-            select.disabled = data.data.length === 0;
-            if (data.data.length === 0) setMessage("No GGUF models found. Drop .gguf files into the ghost_models folder, then reopen CONFIG.");
+            select.disabled = availableModels.length === 0;
+
+            const mmSelect = el("mmproj-select");
+            if (mmSelect) {
+                const prevMm = (lastSettings && lastSettings.mmproj_model) || mmSelect.value || "auto";
+                mmSelect.innerHTML = "";
+                const autoOpt = document.createElement("option");
+                autoOpt.value = "auto";
+                autoOpt.innerText = "Auto-detect matching mmproj (Recommended)";
+                mmSelect.appendChild(autoOpt);
+                const noneOpt = document.createElement("option");
+                noneOpt.value = "none";
+                noneOpt.innerText = "Disabled (Text-only mode)";
+                mmSelect.appendChild(noneOpt);
+                availableMmprojs.forEach(mm => {
+                    const opt = document.createElement("option");
+                    opt.value = mm.id;
+                    opt.innerText = `${mm.id} (${mm.file_size_gib} GiB)`;
+                    mmSelect.appendChild(opt);
+                });
+                const hasOpt = Array.from(mmSelect.options).some(o => o.value === prevMm);
+                mmSelect.value = hasOpt ? prevMm : "auto";
+            }
+            updateMmprojHint();
+            if (availableModels.length === 0) setMessage("No GGUF models found. Drop .gguf files into the ghost_models folder, then reopen CONFIG.");
         } catch (e) {
             setStatus("API OFFLINE", "var(--danger)");
             setMessage(e.message);
@@ -1377,7 +1652,8 @@
             const plan = await api("/preflight", jsonPost({
                 model: settings.model,
                 n_ctx: settings.n_ctx,
-                flash_attn: settings.flash_attn
+                flash_attn: settings.flash_attn,
+                mmproj_model: settings.mmproj_model || "auto"
             }));
             const offload = plan.n_gpu_layers === 0
                 ? "CPU-only fallback"
@@ -1392,6 +1668,9 @@
                 `KV cache: ${plan.kv_cache_type} (${plan.kv_method}) · Flash Attn: ${plan.flash_attn ? "ON" : "OFF"}`,
                 `${offload} · ${plan.gpu_name || "NVIDIA GPU unavailable"}`
             ];
+            if (plan.mmproj_model) {
+                details.push(`Vision mmproj: ${plan.mmproj_model} (${gib(plan.mmproj_bytes || 0)} GiB)`);
+            }
             if (plan.warnings.length) details.push(...plan.warnings);
             report.innerText = details.join("\n");
             report.dataset.warning = plan.warnings.length || plan.n_gpu_layers === 0 ? "true" : "false";
@@ -1418,18 +1697,21 @@
                 model,
                 n_ctx: settings.n_ctx,
                 chat_format: settings.chat_format,
-                flash_attn: settings.flash_attn
+                flash_attn: settings.flash_attn,
+                mmproj_model: settings.mmproj_model || "auto"
             }));
             currentModel = model;
+            currentVisionCapable = Boolean(loaded.vision_capable);
             lastSettings = settings;
             lastLoadedVramGb = Number(loaded.vram_gb || 0);
-            updateModelBadge(model);
+            updateModelBadge(model, currentVisionCapable);
             updateTelemetryPill(lastTelemetry);
             setStatus("ONLINE", "var(--aqua)");
             const plan = loaded.preflight;
             const offload = plan.n_gpu_layers === 0 ? "CPU-only" : `${plan.n_gpu_layers}/${plan.total_layers} GPU layers`;
-            el("fit-report").innerText = `${plan.architecture} · ${plan.quantization} · ${offload}\nKV cache: ${plan.kv_cache_type} · Flash Attn: ${plan.flash_attn ? "ON" : "OFF"}\n${plan.warnings.join("\n")}`.trim();
-            setMessage(`Loaded ${model}. Chat history is kept when switching models.`);
+            const visionNote = loaded.mmproj_model ? ` · Vision: ${loaded.mmproj_model}` : "";
+            el("fit-report").innerText = `${plan.architecture} · ${plan.quantization} · ${offload}${visionNote}\nKV cache: ${plan.kv_cache_type} · Flash Attn: ${plan.flash_attn ? "ON" : "OFF"}\n${plan.warnings.join("\n")}`.trim();
+            setMessage(`Loaded ${model}${loaded.vision_capable ? " with vision support" : ""}. Chat history is kept when switching models.`);
             setChatEnabled(true);
         } catch (e) {
             setStatus("LOAD FAILED", "var(--danger)");
@@ -1445,9 +1727,10 @@
         try {
             await api("/unload", {method: "POST"});
             currentModel = "";
+            currentVisionCapable = false;
             lastLoadedVramGb = 0;
             lastTelemetry = null;
-            updateModelBadge("");
+            updateModelBadge("", false);
             updateTelemetryPill(null);
             setChatEnabled(false);
             setStatus("MODEL UNLOADED");
@@ -1511,6 +1794,46 @@
         return String(text).replace(/<think>[\s\S]*?(?:<\/think>|$)/gi, "").replace(/<\/?think>/gi, "").trim();
     }
 
+    function extractMessageText(content) {
+        if (typeof content === "string") return content;
+        if (Array.isArray(content)) {
+            return content
+                .filter(p => p && p.type === "text")
+                .map(p => String(p.text || ""))
+                .join("\n");
+        }
+        return String(content || "");
+    }
+
+    function extractMessageImages(content) {
+        if (!Array.isArray(content)) return [];
+        return content
+            .filter(p => p && p.type === "image_url" && p.image_url && p.image_url.url)
+            .map(p => String(p.image_url.url));
+    }
+
+    function formatUserMessageHtml(rawContent) {
+        const text = String(rawContent || "");
+        if (!text.includes("[Attached File:")) {
+            return formatMarkdownHtml(text);
+        }
+        const pairedPattern = /\[Attached File:\s*([^\]]+)\]\r?\n([\s\S]*?)\r?\n\[\/Attached File\]/g;
+        const cards = [];
+        let remainder = text;
+        if (pairedPattern.test(text)) {
+            pairedPattern.lastIndex = 0;
+            remainder = text.replace(pairedPattern, (_full, name, body) => {
+                cards.push({name: name.trim(), body: body.trim()});
+                return "";
+            }).trim();
+        }
+        const cardHtml = cards.map(card =>
+            `<details class="chat-attachment-card"><summary>Attached File: ${escapeHtml(card.name)} (click to view excerpt)</summary><pre>${escapeHtml(card.body)}</pre></details>`
+        ).join("");
+        const promptHtml = remainder ? formatMarkdownHtml(remainder) : "";
+        return `${cardHtml}${promptHtml}`;
+    }
+
     function renderConversation(scrollToBottom = false) {
         const container = el("chat-container");
         container.replaceChildren();
@@ -1546,7 +1869,7 @@
                 const ta = document.createElement("textarea");
                 ta.className = "inline-edit-textarea";
                 ta.id = `edit-ta-${idx}`;
-                ta.value = isUser ? msg.content : stripThinkBlocks(msg.content);
+                ta.value = isUser ? extractMessageText(msg.content) : stripThinkBlocks(extractMessageText(msg.content));
                 const btnRow = document.createElement("div");
                 btnRow.className = "inline-edit-actions";
                 const saveBtn = document.createElement("button");
@@ -1565,9 +1888,27 @@
                 const body = document.createElement("div");
                 body.className = "message-body";
                 if (isUser) {
-                    body.innerHTML = formatMarkdownHtml(msg.content.replace(/<\/?think>/gi, ""));
+                    const imgs = extractMessageImages(msg.content);
+                    if (imgs.length) {
+                        const grid = document.createElement("div");
+                        grid.className = "msg-image-grid";
+                        imgs.forEach(src => {
+                            const im = document.createElement("img");
+                            im.className = "msg-image-preview";
+                            im.src = src;
+                            im.alt = "Attached image";
+                            grid.appendChild(im);
+                        });
+                        body.appendChild(grid);
+                    }
+                    const txt = extractMessageText(msg.content).replace(/<\/?think>/gi, "");
+                    if (txt) {
+                        const txtSpan = document.createElement("div");
+                        txtSpan.innerHTML = formatUserMessageHtml(txt);
+                        body.appendChild(txtSpan);
+                    }
                 } else {
-                    for (const part of splitThinkBlocks(String(msg.content))) {
+                    for (const part of splitThinkBlocks(String(extractMessageText(msg.content)))) {
                         if (part.type === "text") {
                             const span = document.createElement("div");
                             span.innerHTML = formatMarkdownHtml(part.content.trim());
@@ -1586,6 +1927,33 @@
                     }
                 }
                 div.appendChild(body);
+
+                if (!isUser && msg.meta) {
+                    const sources = Array.isArray(msg.meta.sources) ? msg.meta.sources : [];
+                    const validSources = sources.filter(s => s && /^https?:\/\//i.test(String(s.url || "")));
+                    if (validSources.length && (!lastSettings || lastSettings.web_cite_sources !== false)) {
+                        const row = document.createElement("div");
+                        row.className = "source-chips-row";
+                        validSources.forEach(s => {
+                            const a = document.createElement("a");
+                            a.className = "source-chip";
+                            a.href = s.url;
+                            a.target = "_blank";
+                            a.rel = "noopener noreferrer";
+                            a.title = s.url;
+                            a.innerText = s.title || s.url;
+                            row.appendChild(a);
+                        });
+                        div.appendChild(row);
+                    }
+                    const warns = Array.isArray(msg.meta.warnings) ? msg.meta.warnings : [];
+                    if (warns.length) {
+                        const note = document.createElement("div");
+                        note.className = "msg-meta-note";
+                        note.innerText = warns[0];
+                        div.appendChild(note);
+                    }
+                }
 
                 const actions = document.createElement("div");
                 actions.className = "message-actions";
@@ -1685,7 +2053,8 @@
         resetActiveVoiceButton();
 
         const voiceName = el("tts-voice").value || (lastSettings && lastSettings.tts_voice) || "silas";
-        const clean = msg.role === "assistant" ? stripThinkBlocks(msg.content) : msg.content;
+        const plain = extractMessageText(msg.content);
+        const clean = msg.role === "assistant" ? stripThinkBlocks(plain) : plain;
         const controller = new AbortController();
         activeTtsController = controller;
         activeVoiceBtn = buttonEl;
@@ -1740,7 +2109,8 @@
     async function copyMessage(idx, buttonEl) {
         const msg = conversation[idx];
         if (!msg) return;
-        const clean = msg.role === "assistant" ? stripThinkBlocks(msg.content) : msg.content;
+        const plain = extractMessageText(msg.content);
+        const clean = msg.role === "assistant" ? stripThinkBlocks(plain) : plain;
         try {
             await copyTextToClipboard(clean);
             const prev = buttonEl.innerText;
@@ -1764,7 +2134,15 @@
         if (!ta) return;
         const updated = ta.value.trim();
         if (!updated) return;
-        conversation[idx].content = updated;
+        const existingImgs = extractMessageImages(conversation[idx].content);
+        if (existingImgs.length > 0 && conversation[idx].role === "user") {
+            conversation[idx].content = [
+                {type: "text", text: updated},
+                ...existingImgs.map(url => ({type: "image_url", image_url: {url}}))
+            ];
+        } else {
+            conversation[idx].content = updated;
+        }
         editingIndex = null;
         renderConversation(false);
     }
@@ -1825,6 +2203,7 @@
         const controller = new AbortController();
         activeStreamController = controller;
         let accumulated = "";
+        let lastTurnMeta = null;
         let sawAbortMarker = false;
         let paintHandle = null;
         const paint = () => {
@@ -1848,7 +2227,10 @@
             catch (e) { throw new Error("The server returned an invalid streaming response."); }
             if (chunk.error) throw new Error(chunk.error.message || "Generation error");
             if (chunk.ghost_aborted) sawAbortMarker = true;
-            if (chunk.ghost_meta) updateTelemetryPill(chunk.ghost_meta);
+            if (chunk.ghost_meta) {
+                lastTurnMeta = chunk.ghost_meta;
+                updateTelemetryPill(chunk.ghost_meta);
+            }
             const delta = chunk.choices && chunk.choices[0] && chunk.choices[0].delta;
             if (!delta) return;
             if (typeof delta.reasoning_content === "string" && delta.reasoning_content) {
@@ -1876,7 +2258,9 @@
                     seed: settings.seed,
                     stop: stop.length ? stop : null,
                     max_tokens: settings.max_tokens,
-                    show_reasoning: settings.show_reasoning
+                    show_reasoning: settings.show_reasoning,
+                    use_web: Boolean(settings.web_enabled),
+                    web_cite_sources: settings.web_cite_sources !== false
                 })
             });
             if (!response.ok) {
@@ -1908,7 +2292,7 @@
             paint();
             if (activeStreamController === controller) activeStreamController = null;
         }
-        return {content: accumulated, aborted: sawAbortMarker || abortRequested};
+        return {content: accumulated, aborted: sawAbortMarker || abortRequested, meta: lastTurnMeta};
     }
 
     function beginGeneration() {
@@ -1916,6 +2300,8 @@
         abortRequested = false;
         editingIndex = null;
         el("send-button").disabled = true;
+        if (el("attach-file-button")) el("attach-file-button").disabled = true;
+        if (el("attach-image-button")) el("attach-image-button").disabled = true;
         el("new-chat-button").disabled = true;
         if (el("save-clear-button")) el("save-clear-button").disabled = true;
     }
@@ -1926,8 +2312,159 @@
         streamingIndex = null;
         activeStreamController = null;
         el("send-button").disabled = !currentModel;
+        if (el("attach-file-button")) el("attach-file-button").disabled = !currentModel;
+        if (el("attach-image-button")) el("attach-image-button").disabled = !currentModel;
         el("new-chat-button").disabled = false;
         if (el("save-clear-button")) el("save-clear-button").disabled = false;
+    }
+
+    function renderChatAttachments() {
+        const bar = el("chat-attachments-bar");
+        if (!bar) return;
+        if (!pendingAttachments.length) {
+            bar.style.display = "none";
+            bar.innerHTML = "";
+            return;
+        }
+        bar.style.display = "flex";
+        bar.innerHTML = pendingAttachments.map((att, idx) => {
+            if (att.kind === "image") {
+                return `<div class="attachment-chip"><img class="img-thumb-preview" src="${att.dataUrl}" alt="${escapeHtml(att.name)}"><span>${escapeHtml(att.name)}</span><button type="button" class="secondary" onclick="removeChatAttachment(${idx})" title="Remove image">x</button></div>`;
+            }
+            const sizeLabel = `${(att.chars || 0).toLocaleString()} chars`;
+            return `<div class="attachment-chip"><span>${escapeHtml(att.name)} (${sizeLabel})</span><button type="button" class="secondary" onclick="removeChatAttachment(${idx})" title="Remove attachment">x</button></div>`;
+        }).join("");
+    }
+
+    function removeChatAttachment(idx) {
+        if (idx < 0 || idx >= pendingAttachments.length) return;
+        pendingAttachments.splice(idx, 1);
+        renderChatAttachments();
+    }
+
+    function resizeImageFileToDataUrl(file, maxDim = 1024) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onerror = () => reject(new Error("Could not read image file."));
+            reader.onload = () => {
+                const img = new Image();
+                img.onerror = () => reject(new Error("Invalid or unsupported image."));
+                img.onload = () => {
+                    let w = img.naturalWidth || img.width || 1;
+                    let h = img.naturalHeight || img.height || 1;
+                    if (w > maxDim || h > maxDim) {
+                        const scale = Math.min(maxDim / w, maxDim / h);
+                        w = Math.max(1, Math.round(w * scale));
+                        h = Math.max(1, Math.round(h * scale));
+                    }
+                    const canvas = document.createElement("canvas");
+                    canvas.width = w;
+                    canvas.height = h;
+                    const ctx = canvas.getContext("2d");
+                    ctx.drawImage(img, 0, 0, w, h);
+                    const outMime = (file.type === "image/png" && (file.size || 0) < 400000) ? "image/png" : "image/jpeg";
+                    resolve(canvas.toDataURL(outMime, 0.88));
+                };
+                img.src = reader.result;
+            };
+            reader.readAsDataURL(file);
+        });
+    }
+
+    async function handleChatImageSelect(fileList) {
+        const files = Array.from(fileList || []).filter(f => f && String(f.type || "").startsWith("image/"));
+        const input = el("chat-image-input");
+        if (!files.length) return;
+        const btn = el("attach-image-button");
+        if (btn) btn.disabled = true;
+        try {
+            for (const f of files.slice(0, 6)) {
+                const dataUrl = await resizeImageFileToDataUrl(f, 1024);
+                pendingAttachments.push({
+                    kind: "image",
+                    name: f.name || "pasted-image.jpg",
+                    dataUrl
+                });
+            }
+            renderChatAttachments();
+            if (!currentVisionCapable) {
+                setStatus("ATTACHED IMAGE (PAIR MMPROJ IN CONFIG FOR VISION)", "var(--warn)");
+            }
+        } catch (err) {
+            alert(`Could not load image: ${err.message}`);
+        } finally {
+            if (input) input.value = "";
+            if (btn) btn.disabled = !currentModel;
+        }
+    }
+
+    async function handleChatFileSelect(fileList) {
+        const files = Array.from(fileList || []);
+        const input = el("chat-file-input");
+        if (!files.length) return;
+
+        const btn = el("attach-file-button");
+        const origLabel = btn ? btn.innerText : "[ + FILE ]";
+        if (btn) {
+            btn.disabled = true;
+            btn.innerText = "READING...";
+        }
+        try {
+            const formData = new FormData();
+            for (const file of files.slice(0, 6)) {
+                formData.append("files", file);
+            }
+            const data = await api("/chat/extract-file", {method: "POST", body: formData});
+            const extracted = Array.isArray(data.files) ? data.files : [];
+            extracted.forEach((item, idx) => {
+                const text = item.text || "";
+                pendingAttachments.push({
+                    kind: "file",
+                    name: item.name || (files[idx] ? files[idx].name : "document.txt"),
+                    text,
+                    chars: item.chars || text.length
+                });
+            });
+            renderChatAttachments();
+        } catch (error) {
+            alert(`Could not read file: ${error.message}`);
+        } finally {
+            if (input) input.value = "";
+            if (btn) {
+                btn.disabled = !currentModel;
+                btn.innerText = origLabel;
+            }
+        }
+    }
+
+    el("user-input")?.addEventListener("paste", e => {
+        const items = e.clipboardData?.items;
+        if (!items) return;
+        const imgFiles = [];
+        for (const item of items) {
+            if (item.kind === "file" && item.type.startsWith("image/")) {
+                const file = item.getAsFile();
+                if (file) imgFiles.push(file);
+            }
+        }
+        if (imgFiles.length) {
+            e.preventDefault();
+            handleChatImageSelect(imgFiles);
+        }
+    });
+
+    const chatContainerEl = el("chat-container");
+    if (chatContainerEl) {
+        chatContainerEl.addEventListener("dragover", e => { e.preventDefault(); });
+        chatContainerEl.addEventListener("drop", e => {
+            if (!e.dataTransfer?.files?.length) return;
+            e.preventDefault();
+            const dropped = Array.from(e.dataTransfer.files);
+            const imgs = dropped.filter(f => String(f.type || "").startsWith("image/"));
+            const docs = dropped.filter(f => !String(f.type || "").startsWith("image/"));
+            if (imgs.length) handleChatImageSelect(imgs);
+            if (docs.length) handleChatFileSelect(docs);
+        });
     }
 
     async function redoMessage(idx) {
@@ -1940,6 +2477,7 @@
         beginGeneration();
         const previousContent = conversation[idx].content;
         conversation[idx].content = "";
+        conversation[idx].meta = null;
         streamingIndex = idx;
         renderConversation(false);
 
@@ -1952,6 +2490,7 @@
             } else {
                 conversation[idx].content = result.content || previousContent;
             }
+            if (result.meta) conversation[idx].meta = result.meta;
         } catch (e) {
             conversation[idx].content = previousContent;
             alert(`Redo failed: ${e.message}`);
@@ -1964,14 +2503,31 @@
     async function sendMessage() {
         const input = el("user-input");
         const text = input.value.trim();
-        if (!text || isGenerating) return;
+        if ((!text && pendingAttachments.length === 0) || isGenerating) return;
         if (!currentModel) {
             openSettings();
             setMessage("Mount a model first to start chatting.");
             return;
         }
         beginGeneration();
-        conversation.push({role: "user", content: text});
+        let userContent = text;
+        if (pendingAttachments.length > 0) {
+            const fileAtts = pendingAttachments.filter(att => att.kind !== "image");
+            const imgAtts = pendingAttachments.filter(att => att.kind === "image" && att.dataUrl);
+            const fileBlocks = fileAtts.map(att => `[Attached File: ${att.name}]\n${att.text}\n[/Attached File]`);
+            const textBody = [...fileBlocks, text || (imgAtts.length ? "Please look at the attached image(s)." : "Please read the attached file(s).")].join("\n\n");
+            if (imgAtts.length > 0) {
+                userContent = [
+                    {type: "text", text: textBody},
+                    ...imgAtts.map(att => ({type: "image_url", image_url: {url: att.dataUrl}}))
+                ];
+            } else {
+                userContent = textBody;
+            }
+            pendingAttachments = [];
+            renderChatAttachments();
+        }
+        conversation.push({role: "user", content: userContent});
         input.value = "";
         const replyIndex = conversation.length;
         conversation.push({role: "assistant", content: ""});
@@ -1987,6 +2543,7 @@
             } else {
                 conversation[replyIndex].content = result.content || "(empty response)";
             }
+            if (result.meta) conversation[replyIndex].meta = result.meta;
         } catch (e) {
             conversation[replyIndex].content = abortRequested
                 ? (conversation[replyIndex].content || "*[Stopped before any output.]*")
@@ -2007,6 +2564,8 @@
         try {
             if (currentModel) await api("/reset", {method: "POST"});
             conversation.length = 0;
+            pendingAttachments = [];
+            renderChatAttachments();
             editingIndex = null;
             lastTelemetry = null;
             updateTelemetryPill(null);
@@ -2037,8 +2596,11 @@
             ];
             for (const msg of conversation) {
                 const roleLabel = msg.role === "user" ? "USER" : "ASSISTANT";
-                const text = msg.role === "assistant" ? stripThinkBlocks(msg.content) : msg.content;
-                lines.push(`**${roleLabel}:** ${text}`, "");
+                const imgs = extractMessageImages(msg.content);
+                const plain = extractMessageText(msg.content);
+                const text = msg.role === "assistant" ? stripThinkBlocks(plain) : plain;
+                const imgPrefix = imgs.length ? `[${imgs.length} image(s) attached]\n` : "";
+                lines.push(`**${roleLabel}:** ${imgPrefix}${text}`, "");
             }
             const blob = new Blob([lines.join("\n")], {type: "text/markdown;charset=utf-8"});
             const url = URL.createObjectURL(blob);
@@ -2052,6 +2614,8 @@
 
             if (currentModel) await api("/reset", {method: "POST"});
             conversation.length = 0;
+            pendingAttachments = [];
+            renderChatAttachments();
             editingIndex = null;
             lastTelemetry = null;
             updateTelemetryPill(null);
@@ -2100,6 +2664,16 @@
         if (el("ui-icon-style-select")) el("ui-icon-style-select").value = iconStyle;
         if (el("app-tts-voice") && el("tts-voice")) el("app-tts-voice").value = el("tts-voice").value;
         if (el("app-show-reasoning") && el("show-reasoning")) el("app-show-reasoning").checked = el("show-reasoning").checked;
+        if (lastSettings) {
+            if (el("web-enabled")) el("web-enabled").checked = Boolean(lastSettings.web_enabled);
+            if (el("web-cite-sources")) el("web-cite-sources").checked = lastSettings.web_cite_sources !== false;
+            if (el("web-provider")) el("web-provider").value = lastSettings.web_provider || "auto";
+            if (el("web-searxng-url")) el("web-searxng-url").value = lastSettings.web_searxng_url || "";
+            if (el("web-api-key")) el("web-api-key").value = lastSettings.web_api_key || "";
+            if (el("web-search-mode")) el("web-search-mode").value = lastSettings.web_search_mode || "smart";
+            updateWebProviderFields();
+            updateWebToggleButton();
+        }
         if (el("app-settings-message")) el("app-settings-message").innerText = "Changes save locally beside GHoSt Terminal.";
         fetchVoices();
         el("app-settings-modal").style.display = "flex";
@@ -2110,6 +2684,8 @@
             applyThemeAndIcons(lastSettings.ui_theme, lastSettings.ui_icon_style, false);
             if (el("ui-theme-select")) el("ui-theme-select").value = lastSettings.ui_theme || "ghost-cyan";
             if (el("ui-icon-style-select")) el("ui-icon-style-select").value = lastSettings.ui_icon_style || "auto";
+            if (el("web-enabled")) el("web-enabled").checked = Boolean(lastSettings.web_enabled);
+            updateWebToggleButton();
         }
         el("app-settings-modal").style.display = "none";
     }
@@ -2147,7 +2723,7 @@
                 ? info.gpu_devices.map(g => `${g.name} (${g.free_gib}/${g.total_gib} GiB free)`).join("; ")
                 : "No dedicated GPU detected (CPU fallback)";
             const loaded = info.resident_model
-                ? `${info.resident_model} (ctx ${info.n_ctx || "?"}, GPU layers ${info.gpu_layers ?? "?"}, VRAM ${info.vram_gb ?? 0} GB)`
+                ? `${info.resident_model}${info.vision_capable ? ` + ${info.mmproj_model || "vision"}` : ""} (ctx ${info.n_ctx || "?"}, GPU layers ${info.gpu_layers ?? "?"}, VRAM ${info.vram_gb ?? 0} GB)`
                 : "No model mounted";
             if (gridEl) {
                 gridEl.innerHTML = [
@@ -2220,20 +2796,24 @@
         try {
             const status = await api("/status");
             currentModel = status.resident_model || "";
+            currentVisionCapable = Boolean(status.vision_capable);
             lastLoadedVramGb = Number(status.vram_gb || 0);
-            updateModelBadge(currentModel);
+            updateModelBadge(currentModel, currentVisionCapable);
             updateTelemetryPill(null);
             if (currentModel) {
                 setStatus("ONLINE", "var(--aqua)");
                 setChatEnabled(true);
-                setMessage(`Loaded with ${status.n_gpu_layers}-layer GPU offload, ${status.n_ctx} context, ${status.chat_format || "auto"} template.`);
+                setMessage(`Loaded with ${status.n_gpu_layers}-layer GPU offload, ${status.n_ctx} context, ${status.chat_format || "auto"} template${currentVisionCapable ? ", Vision ready" : ""}.`);
             } else {
                 setStatus("NO MODEL LOADED");
             }
         } catch (e) {
             setStatus("API OFFLINE", "var(--danger)");
         }
-        el("model-select").addEventListener("change", () => persistSettings().catch(() => {}));
+        el("model-select").addEventListener("change", () => {
+            updateMmprojHint();
+            persistSettings().catch(() => {});
+        });
     }
 
     initialize();

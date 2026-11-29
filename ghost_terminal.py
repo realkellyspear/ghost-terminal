@@ -40,11 +40,18 @@ from pathlib import Path
 from typing import List, Optional, Dict, Any, Union, Literal
 
 import uvicorn
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from starlette.background import BackgroundTask
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr, model_validator
 from gguf import GGUFReader, LlamaFileType
+
+try:
+    from terminal_web import build_web_grounding_note, gather_web_context, html_to_clean_text
+except ImportError:
+    build_web_grounding_note = None  # type: ignore[assignment]
+    gather_web_context = None  # type: ignore[assignment]
+    html_to_clean_text = None  # type: ignore[assignment]
 
 IS_FROZEN = bool(getattr(sys, "frozen", False))
 APP_DIR = Path(sys.executable).resolve().parent if IS_FROZEN else Path(__file__).resolve().parent
@@ -187,6 +194,10 @@ def _configure_runtime_backend() -> tuple[str, Path]:
 BACKEND_NAME, RUNTIME_LLAMA_LIB_DIR = _configure_runtime_backend()
 
 from llama_cpp import Llama, llama_cpp
+try:
+    from llama_cpp.llama_chat_format import MTMDChatHandler
+except Exception:
+    MTMDChatHandler = None
 
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -253,6 +264,7 @@ N_BATCH           = 512
 
 DEFAULT_SETTINGS = {
     "model": "Qwen3-14B-Q5_K_M.gguf",
+    "mmproj_model": "auto",
     "chat_format": "auto",
     "system_prompt": "",
     "tts_voice": "silas",
@@ -260,6 +272,12 @@ DEFAULT_SETTINGS = {
     "show_reasoning": False,
     "ui_theme": "ghost-cyan",
     "ui_icon_style": "auto",
+    "web_enabled": False,
+    "web_provider": "auto",
+    "web_searxng_url": "",
+    "web_api_key": "",
+    "web_search_mode": "smart",
+    "web_cite_sources": True,
     "temperature": 0.7,
     "top_p": 0.95,
     "min_p": 0.05,
@@ -319,9 +337,12 @@ class EngineState:
         self.loaded_kv_cache_type: Optional[str] = None
         self.loaded_chat_format: Optional[str] = None
         self.loaded_flash_attn: Optional[bool] = None
+        self.loaded_mmproj: Optional[str] = None
+        self.loaded_vision_capable: bool = False
         self.loaded_vram_bytes: int = 0
         self.prompt_opens_think: bool = False
         self._think_handlers: Dict[bool, Any] = {}
+        self.last_turn_meta: Dict[str, Any] = {}
         self.locked = False  # coarse serialization guard
         self.busy = False
         self.streaming = False
@@ -541,16 +562,122 @@ def stop_read_aloud() -> None:
 # DIRECTORY SCAN — dynamic model discovery
 # =====================================================================
 
-def scan_models() -> List[Dict[str, Any]]:
-    """Actively scan ./ghost_models for .gguf files."""
+_VISION_MODEL_RE = re.compile(
+    r"(?:^|[-_.])(?:vl|vision|multimodal|llava|pixtral|internvl|minicpm[-_]?v|gemma[-_]?3|gemma[-_]?4|qwen2\.5[-_]?vl|qwen3[-_]?vl)(?:$|[-_.0-9])",
+    re.IGNORECASE,
+)
+_MMPROJ_IGNORE_TOKENS = {
+    "mmproj", "model", "gguf", "f16", "fp16", "bf16", "f32", "fp32",
+    "q8", "q8_0", "q4", "q4_k_m", "q4_k_s", "q5_k_m", "q6_k",
+    "instruct", "chat", "it",
+}
+_QUANT_SUFFIX_RE = re.compile(
+    r"(?:[-_.](?:i?q\d(?:_[a-z0-9_]+)?|[bf]?f(?:p)?(?:16|32)))(?:\.gguf)?$",
+    re.IGNORECASE,
+)
+
+
+def _is_mmproj_filename(filename: str) -> bool:
+    return "mmproj" in str(filename or "").lower()
+
+
+def _looks_like_vision_model(filename: str) -> bool:
+    return bool(_VISION_MODEL_RE.search(str(filename or "")))
+
+
+def _family_tokens(filename: str) -> set[str]:
+    stem = _QUANT_SUFFIX_RE.sub("", str(filename or ""))
+    if stem.lower().endswith(".gguf"):
+        stem = stem[:-5]
+    tokens: set[str] = set()
+    for tok in re.split(r"[^a-z0-9.]+", stem.lower()):
+        tok = tok.strip(".")
+        if not tok or tok in _MMPROJ_IGNORE_TOKENS:
+            continue
+        tokens.add(tok)
+    return tokens
+
+
+def scan_mmproj_files() -> List[Dict[str, Any]]:
+    """Scan ./ghost_models for vision projector (*mmproj*.gguf) files."""
     if not MODEL_DIR.exists():
         MODEL_DIR.mkdir(parents=True, exist_ok=True)
-    models = []
+    items: List[Dict[str, Any]] = []
     for f in sorted(MODEL_DIR.glob("*.gguf")):
+        if not _is_mmproj_filename(f.name):
+            continue
         try:
             file_size_bytes = f.stat().st_size
         except OSError:
             file_size_bytes = 0
+        items.append({
+            "id": f.name,
+            "size_gb": round(file_size_bytes / (1024 ** 3), 2),
+            "file_size_bytes": file_size_bytes,
+            "file_size_gib": round(file_size_bytes / GIB, 3),
+        })
+    return items
+
+
+def _find_paired_mmproj(
+    model_filename: str,
+    requested_mmproj: str = "",
+    strict: bool = False,
+) -> Optional[str]:
+    req = str(requested_mmproj or "").strip()
+    if req.lower() in ("none", "off", "disabled"):
+        return None
+    if req and req.lower() != "auto":
+        if "/" in req or "\\" in req or ".." in req:
+            if strict:
+                raise HTTPException(status_code=400, detail="Invalid mmproj filename.")
+            return None
+        candidate = MODEL_DIR / req
+        if not candidate.is_file() or not _is_mmproj_filename(req):
+            if strict:
+                raise HTTPException(status_code=404, detail=f"Vision projector '{req}' not found in ./ghost_models.")
+            return None
+        return req
+
+    mmproj_files = [m["id"] for m in scan_mmproj_files()]
+    if not mmproj_files:
+        return None
+
+    model_tokens = _family_tokens(model_filename)
+    is_vision = _looks_like_vision_model(model_filename)
+    best_name: Optional[str] = None
+    best_score = 0
+
+    for cand in mmproj_files:
+        cand_tokens = _family_tokens(cand)
+        shared = model_tokens & cand_tokens
+        if not shared:
+            continue
+        distinctive = [t for t in shared if not t.isdigit() and len(t) >= 3]
+        score = len(shared) * 10 + (8 if distinctive else 0)
+        if is_vision and _looks_like_vision_model(cand) and distinctive:
+            score += 10
+        if len(shared) >= 2 or (is_vision and distinctive):
+            if score > best_score:
+                best_score = score
+                best_name = cand
+
+    return best_name
+
+
+def scan_models() -> List[Dict[str, Any]]:
+    """Actively scan ./ghost_models for .gguf files (excluding standalone mmproj files)."""
+    if not MODEL_DIR.exists():
+        MODEL_DIR.mkdir(parents=True, exist_ok=True)
+    models = []
+    for f in sorted(MODEL_DIR.glob("*.gguf")):
+        if _is_mmproj_filename(f.name):
+            continue
+        try:
+            file_size_bytes = f.stat().st_size
+        except OSError:
+            file_size_bytes = 0
+        auto_mmproj = _find_paired_mmproj(f.name, "auto", strict=False)
         models.append({
             "id": f.name,
             "object": "model",
@@ -559,6 +686,8 @@ def scan_models() -> List[Dict[str, Any]]:
             "size_gb": round(file_size_bytes / (1024 ** 3), 2),
             "file_size_bytes": file_size_bytes,
             "file_size_gib": round(file_size_bytes / GIB, 3),
+            "auto_mmproj": auto_mmproj,
+            "vision_likely": bool(auto_mmproj) or _looks_like_vision_model(f.name),
         })
     return models
 
@@ -621,13 +750,27 @@ def _measure_free_vram_bytes() -> int:
         return 0
 
 
-def preflight_model(filename: str, context_size: int, flash_attn: bool = True) -> dict:
+def preflight_model(
+    filename: str,
+    context_size: int,
+    flash_attn: bool = True,
+    mmproj_model: str = "auto",
+) -> dict:
     """Estimate a conservative GPU layer count from GGUF and live VRAM data."""
     if "/" in filename or "\\" in filename or ".." in filename:
         raise HTTPException(status_code=400, detail="Invalid filename.")
     path = MODEL_DIR / filename
     if not path.is_file():
         raise HTTPException(status_code=404, detail=f"Model '{filename}' not found in ./ghost_models.")
+
+    finder = globals().get("_find_paired_mmproj")
+    paired_mmproj = finder(filename, mmproj_model, strict=True) if callable(finder) else None
+    mmproj_bytes = 0
+    if paired_mmproj:
+        try:
+            mmproj_bytes = (MODEL_DIR / paired_mmproj).stat().st_size
+        except OSError:
+            mmproj_bytes = 0
 
     try:
         reader = GGUFReader(path)
@@ -754,9 +897,12 @@ def preflight_model(filename: str, context_size: int, flash_attn: bool = True) -
         kv_f16_bytes = attn_f16_bytes + ssm_state_bytes
         kv_q8_bytes = attn_q8_bytes + ssm_state_bytes
         kv_method = "hybrid_ssm_fp16" if ssm_layers else "dense_gqa_fp16"
-    compute_reserve_bytes = int(0.5 * GIB + 0.04 * weight_bytes)
+    mmproj_reserve_bytes = int(mmproj_bytes * 1.15) if paired_mmproj else 0
+    compute_reserve_bytes = int(0.5 * GIB + 0.04 * weight_bytes) + mmproj_reserve_bytes
     devices = _probe_nvidia_gpus()
     warnings = []
+    if paired_mmproj:
+        warnings.append(f"Paired vision projector '{paired_mmproj}' (+{round(mmproj_reserve_bytes / GIB, 2)} GiB VRAM reserve).")
     if model_context_length is not None and context_size > model_context_length:
         warnings.append(
             f"Requested context ({context_size:,}) exceeds this GGUF's declared context_length ({model_context_length:,})."
@@ -828,6 +974,9 @@ def preflight_model(filename: str, context_size: int, flash_attn: bool = True) -
 
     return {
         "model": filename,
+        "mmproj_model": paired_mmproj,
+        "mmproj_bytes": mmproj_bytes,
+        "vision_capable": bool(paired_mmproj),
         "backend": BACKEND_NAME,
         "flash_attn": bool(flash_attn and gpu_layers > 0),
         "architecture": architecture,
@@ -877,6 +1026,8 @@ def unload_current_model() -> None:
         STATE.loaded_kv_cache_type = None
         STATE.loaded_chat_format = None
         STATE.loaded_flash_attn = None
+        STATE.loaded_mmproj = None
+        STATE.loaded_vision_capable = False
         STATE.loaded_vram_bytes = 0
         STATE.prompt_opens_think = False
         STATE._think_handlers = {}
@@ -952,6 +1103,7 @@ def load_model(
     context_size: int,
     chat_format: str = "auto",
     flash_attn: bool = True,
+    mmproj_model: str = "auto",
 ) -> tuple[dict, float]:
     """Unload any resident model, preflight the candidate, then load its fit."""
     if "/" in filename or "\\" in filename or ".." in filename:
@@ -964,29 +1116,65 @@ def load_model(
 
     try:
         unload_current_model()
-        preflight = preflight_model(filename, context_size, flash_attn=flash_attn)
+        preflight = preflight_model(filename, context_size, flash_attn=flash_attn, mmproj_model=mmproj_model)
+        paired_mmproj = preflight.get("mmproj_model")
         gpu_layers = int(preflight["n_gpu_layers"])
         llama_gpu_layers = -1 if gpu_layers >= int(preflight["total_layers"]) > 0 else gpu_layers
         use_flash_attn = bool(flash_attn and gpu_layers > 0)
         log.info(
-            f"Loading '{filename}' (preflight n_gpu_layers={gpu_layers}, n_ctx={context_size}, flash_attn={use_flash_attn}) ..."
+            f"Loading '{filename}' (preflight n_gpu_layers={gpu_layers}, n_ctx={context_size}, "
+            f"flash_attn={use_flash_attn}, mmproj={paired_mmproj or 'none'}) ..."
         )
         t0 = time.perf_counter()
         vram_before = _measure_free_vram_bytes()
+        chat_handler = None
+        effective_chat_format = None if chat_format == "auto" else chat_format
         try:
-            STATE.llm = Llama(
-                model_path=str(path),
-                n_gpu_layers=llama_gpu_layers,
-                n_ctx=context_size,
-                n_threads=N_THREADS,
-                n_batch=N_BATCH,
-                type_k=int(preflight["kv_type"]),
-                type_v=int(preflight["kv_type"]),
-                offload_kqv=gpu_layers > 0,
-                flash_attn=use_flash_attn,
-                chat_format=None if chat_format == "auto" else chat_format,
-                verbose=False,
-            )
+            if paired_mmproj:
+                if MTMDChatHandler is None:
+                    msg = f"Vision projector '{paired_mmproj}' found, but MTMDChatHandler is unavailable in llama-cpp-python."
+                    log.warning(msg)
+                    preflight.setdefault("warnings", []).append(msg)
+                    preflight["mmproj_model"] = None
+                    preflight["vision_capable"] = False
+                    paired_mmproj = None
+                else:
+                    clip_path = MODEL_DIR / paired_mmproj
+                    use_mm_gpu = gpu_layers > 0
+                    try:
+                        chat_handler = MTMDChatHandler(
+                            clip_model_path=str(clip_path),
+                            use_gpu=use_mm_gpu,
+                            verbose=False,
+                        )
+                    except Exception as mm_exc:
+                        if use_mm_gpu:
+                            log.warning(f"Vision mmproj GPU init failed ({mm_exc}); falling back to CPU.")
+                            chat_handler = MTMDChatHandler(
+                                clip_model_path=str(clip_path),
+                                use_gpu=False,
+                                verbose=False,
+                            )
+                        else:
+                            raise
+                    effective_chat_format = None
+
+            llama_kwargs: Dict[str, Any] = {
+                "model_path": str(path),
+                "n_gpu_layers": llama_gpu_layers,
+                "n_ctx": context_size,
+                "n_threads": N_THREADS,
+                "n_batch": N_BATCH,
+                "type_k": int(preflight["kv_type"]),
+                "type_v": int(preflight["kv_type"]),
+                "offload_kqv": gpu_layers > 0,
+                "flash_attn": use_flash_attn,
+                "chat_format": effective_chat_format,
+                "verbose": False,
+            }
+            if chat_handler is not None:
+                llama_kwargs["chat_handler"] = chat_handler
+            STATE.llm = Llama(**llama_kwargs)
         except Exception as exc:
             log.error(f"Load failed: {exc}")
             log.error(traceback.format_exc())
@@ -1004,13 +1192,17 @@ def load_model(
         STATE.loaded_kv_cache_type = preflight["kv_cache_type"]
         STATE.loaded_chat_format = chat_format
         STATE.loaded_flash_attn = use_flash_attn
+        STATE.loaded_mmproj = paired_mmproj
+        STATE.loaded_vision_capable = bool(paired_mmproj and chat_handler is not None)
         STATE.loaded_vram_bytes = (
             max(int(preflight.get("predicted_gpu_bytes") or 0), measured_vram)
             if gpu_layers > 0
             else 0
         )
         STATE._think_handlers, STATE.prompt_opens_think = _build_think_handlers(STATE.llm)
-        log.info(f"Model '{filename}' resident in VRAM. Load time: {dt:.2f}s")
+        log.info(
+            f"Model '{filename}' resident in VRAM (vision={STATE.loaded_vision_capable}). Load time: {dt:.2f}s"
+        )
         return preflight, dt
     finally:
         STATE.end_operation()
@@ -1092,6 +1284,8 @@ class ChatRequest(BaseModel):
     stop: Optional[Union[str, List[str]]] = None
     seed: Optional[StrictInt] = None
     show_reasoning: Optional[bool] = None
+    use_web: Optional[bool] = None
+    web_cite_sources: Optional[bool] = None
     response_format: Optional[ResponseFormat] = None
     tools: Optional[List[ToolSpec]] = None
     tool_choice: Optional[Union[Literal["none", "auto", "required"], Dict[str, Any]]] = None
@@ -1102,12 +1296,14 @@ class LoadRequest(BaseModel):
     n_ctx: StrictInt = Field(default=DEFAULT_N_CTX, ge=MIN_N_CTX, le=MAX_N_CTX)
     chat_format: ChatFormat = "auto"
     flash_attn: bool = True
+    mmproj_model: StrictStr = Field(default="auto", max_length=255)
 
 
 class PreflightRequest(BaseModel):
     model: StrictStr = Field(min_length=1, max_length=255)
     n_ctx: StrictInt = Field(default=DEFAULT_N_CTX, ge=MIN_N_CTX, le=MAX_N_CTX)
     flash_attn: bool = True
+    mmproj_model: StrictStr = Field(default="auto", max_length=255)
 
 
 class TTSRequest(BaseModel):
@@ -1118,6 +1314,7 @@ class TTSRequest(BaseModel):
 
 class LoaderSettings(BaseModel):
     model: StrictStr = Field(default=DEFAULT_SETTINGS["model"], min_length=1, max_length=255)
+    mmproj_model: StrictStr = Field(default="auto", max_length=255)
     chat_format: ChatFormat = "auto"
     system_prompt: StrictStr = Field(default=DEFAULT_SETTINGS["system_prompt"], max_length=12000)
     tts_voice: StrictStr = Field(default="silas", min_length=1, max_length=64)
@@ -1125,6 +1322,12 @@ class LoaderSettings(BaseModel):
     show_reasoning: bool = False
     ui_theme: Literal["ghost-cyan", "paper-light", "phosphor-amber", "blood-moon", "stealth-mono"] = "ghost-cyan"
     ui_icon_style: Literal["auto", "custom", "minimal"] = "auto"
+    web_enabled: bool = False
+    web_provider: Literal["auto", "searxng", "brave", "tavily"] = "auto"
+    web_searxng_url: StrictStr = Field(default="", max_length=512)
+    web_api_key: StrictStr = Field(default="", max_length=512)
+    web_search_mode: Literal["smart", "always", "url_only"] = "smart"
+    web_cite_sources: bool = True
     temperature: float = Field(default=0.7, ge=0.0, le=2.0)
     top_p: float = Field(default=0.95, ge=0.0, le=1.0)
     min_p: float = Field(default=0.05, ge=0.0, le=1.0)
@@ -1197,15 +1400,16 @@ def update_settings(settings: LoaderSettings):
 @app.get("/v1/models")
 def list_models():
     models = scan_models()
-    log.info(f"GET /v1/models -> {len(models)} GGUF file(s) detected.")
-    return {"object": "list", "data": models}
+    mmprojs = scan_mmproj_files()
+    log.info(f"GET /v1/models -> {len(models)} GGUF file(s), {len(mmprojs)} mmproj(s) detected.")
+    return {"object": "list", "data": models, "mmprojs": mmprojs}
 
 
 @app.post("/v1/preflight")
 def preflight_endpoint(req: PreflightRequest):
     if STATE.locked:
         raise HTTPException(status_code=409, detail="A model change is in progress.")
-    plan = preflight_model(req.model, req.n_ctx, flash_attn=req.flash_attn)
+    plan = preflight_model(req.model, req.n_ctx, flash_attn=req.flash_attn, mmproj_model=req.mmproj_model)
     if STATE.loaded_model:
         plan["warnings"].append(
             "A model is currently resident; this preview uses current free VRAM. "
@@ -1216,10 +1420,18 @@ def preflight_endpoint(req: PreflightRequest):
 
 @app.post("/v1/load")
 def load_endpoint(req: LoadRequest):
-    preflight, load_seconds = load_model(req.model, req.n_ctx, req.chat_format, flash_attn=req.flash_attn)
+    preflight, load_seconds = load_model(
+        req.model,
+        req.n_ctx,
+        req.chat_format,
+        flash_attn=req.flash_attn,
+        mmproj_model=req.mmproj_model,
+    )
     return {
         "status": "loaded",
         "model": req.model,
+        "mmproj_model": STATE.loaded_mmproj,
+        "vision_capable": STATE.loaded_vision_capable,
         "load_seconds": round(load_seconds, 2),
         "gpu_layers": preflight["n_gpu_layers"],
         "context": req.n_ctx,
@@ -1263,10 +1475,13 @@ def reset_endpoint():
 
 @app.get("/v1/status")
 def status():
+    web_on = bool(load_settings().get("web_enabled", False))
     return {
         "engine": "GHoSt-Terminal",
         "backend": BACKEND_NAME,
         "resident_model": STATE.loaded_model,
+        "mmproj_model": STATE.loaded_mmproj,
+        "vision_capable": STATE.loaded_vision_capable,
         "n_gpu_layers": STATE.loaded_gpu_layers,
         "vram_gb": round(STATE.loaded_vram_bytes / GIB, 2) if STATE.loaded_vram_bytes else 0.0,
         "n_ctx": STATE.loaded_context_size,
@@ -1276,7 +1491,8 @@ def status():
         "loading": STATE.locked,
         "generating": STATE.busy,
         "models_available": len(scan_models()),
-        "offline": True,
+        "web_enabled": web_on,
+        "offline": not web_on,
     }
 
 
@@ -1301,6 +1517,8 @@ def system_info():
             for d in devices
         ],
         "resident_model": STATE.loaded_model,
+        "mmproj_model": STATE.loaded_mmproj,
+        "vision_capable": STATE.loaded_vision_capable,
         "n_ctx": STATE.loaded_context_size,
         "gpu_layers": STATE.loaded_gpu_layers,
         "vram_gb": round(STATE.loaded_vram_bytes / GIB, 2) if STATE.loaded_vram_bytes else 0.0,
@@ -1383,21 +1601,341 @@ def tts_stop_endpoint():
 
 
 # =====================================================================
+# DOCUMENT UPLOAD EXTRACTION (EPHEMERAL, NO ARCHIVE DB)
+# =====================================================================
+
+MAX_DOC_UPLOAD_BYTES = 20 * 1024 * 1024
+MAX_DOC_FILES_PER_REQUEST = 6
+_SUPPORTED_TEXT_DOC_EXTS = {
+    ".txt", ".md", ".markdown", ".csv", ".tsv", ".json", ".log", ".py",
+    ".xml", ".yaml", ".yml", ".js", ".ts", ".jsx", ".tsx", ".css",
+    ".ini", ".toml", ".cfg", ".conf", ".sh", ".ps1", ".bat",
+}
+_SUPPORTED_HTML_DOC_EXTS = {".html", ".htm"}
+
+
+def _extract_document_text(filename: str, raw_bytes: bytes) -> str:
+    """Extract readable text in-memory from uploaded PDF, HTML, or plain-text/code files."""
+    safe_name = Path(filename or "document.txt").name
+    suffix = Path(safe_name).suffix.lower()
+    if not raw_bytes:
+        return ""
+    if len(raw_bytes) > MAX_DOC_UPLOAD_BYTES:
+        raise ValueError(f"File '{safe_name}' exceeds the 20 MB upload limit.")
+
+    if suffix == ".pdf":
+        try:
+            from pypdf import PdfReader
+        except ImportError as exc:
+            raise ValueError("PDF support requires pypdf to be installed.") from exc
+        reader = PdfReader(io.BytesIO(raw_bytes))
+        pages: List[str] = []
+        for idx, page in enumerate(reader.pages, start=1):
+            extracted = (page.extract_text() or "").strip()
+            if extracted:
+                pages.append(f"[Page {idx}]\n{extracted}")
+        return "\n\n".join(pages).strip()
+
+    if suffix in _SUPPORTED_HTML_DOC_EXTS:
+        raw_html = raw_bytes.decode("utf-8-sig", errors="replace")
+        if html_to_clean_text is not None:
+            title, body = html_to_clean_text(raw_html)
+            return f"{title}\n\n{body}".strip() if title and body else (body or title).strip()
+        return re.sub(r"<[^>]+>", " ", raw_html).strip()
+
+    if suffix in _SUPPORTED_TEXT_DOC_EXTS or suffix == "":
+        if b"\x00" in raw_bytes[:4096]:
+            raise ValueError(f"File '{safe_name}' appears to be binary rather than text.")
+        text_raw = raw_bytes.decode("utf-8-sig", errors="replace").strip()
+        if suffix == ".json":
+            try:
+                parsed = json.loads(text_raw)
+                return json.dumps(parsed, indent=2, ensure_ascii=False)
+            except Exception:
+                return text_raw
+        return text_raw
+
+    raise ValueError(
+        f"Unsupported file type '{suffix or 'unknown'}' for '{safe_name}'. "
+        "Upload PDF, TXT, MD, CSV, JSON, LOG, HTML, YAML, XML, or code files."
+    )
+
+
+def _condense_document_for_chat(safe_name: str, text: str, max_chars: int = 12000) -> str:
+    """Keep huge attached files within local chat context limits via representative sections."""
+    total_len = len(text)
+    if total_len <= max_chars:
+        return text
+
+    open_len, mid_len, close_len = 2400, 1650, 2000
+    sections = [("--- OPENING SECTION ---", text[:open_len].rstrip())]
+    cursor = open_len
+    tail_start = total_len - close_len
+    for label, frac in (
+        ("--- EARLY SECTION ---", 0.20),
+        ("--- MID-EARLY SECTION ---", 0.40),
+        ("--- MID-LATE SECTION ---", 0.60),
+        ("--- LATE SECTION ---", 0.80),
+    ):
+        start = max(cursor, min(tail_start - mid_len, int(total_len * frac) - (mid_len // 2)))
+        snippet = text[start : start + mid_len].strip()
+        if snippet:
+            sections.append((label, snippet))
+        cursor = start + mid_len
+    sections.append(("--- CLOSING SECTION ---", text[tail_start:].lstrip()))
+
+    body = "\n\n".join(f"{label}\n{snippet}" for label, snippet in sections)
+    return (
+        f"[Large document '{safe_name}' ({total_len:,} chars total) — condensed across key sections "
+        f"to fit your local context window:]\n\n{body}"
+    )
+
+
+@app.post("/v1/chat/extract-file")
+async def chat_extract_file(files: List[UploadFile] = File(...)):
+    if not files:
+        raise HTTPException(status_code=400, detail="No files provided.")
+    if len(files) > MAX_DOC_FILES_PER_REQUEST:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Upload at most {MAX_DOC_FILES_PER_REQUEST} files at once.",
+        )
+
+    extracted_files: List[Dict[str, Any]] = []
+    for up in files:
+        safe_name = Path(up.filename or "document.txt").name
+        raw = await up.read()
+        try:
+            text = _extract_document_text(safe_name, raw)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except Exception as exc:
+            raise HTTPException(status_code=500, detail=f"Could not read '{safe_name}': {exc}") from exc
+
+        if not text:
+            raise HTTPException(status_code=400, detail=f"File '{safe_name}' contained no readable text.")
+
+        condensed = _condense_document_for_chat(safe_name, text)
+        extracted_files.append({
+            "name": safe_name,
+            "text": condensed,
+            "chars": len(text),
+            "condensed": len(text) > len(condensed),
+        })
+
+    return {"files": extracted_files}
+
+
+# =====================================================================
 # CHAT COMPLETIONS — streaming (abortable) + non-streaming
 # =====================================================================
+
+_SAFE_DATA_IMAGE_URL_RE = re.compile(
+    r"^data:image/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$",
+    re.IGNORECASE,
+)
+_MAX_IMAGE_DATA_URL_CHARS = 12 * 1024 * 1024
+_MAX_IMAGES_PER_MESSAGE = 6
+
+
+def _sanitize_message_content(
+    content: Any,
+    max_text_chars: int = 200000,
+    keep_images: bool = True,
+) -> Union[str, List[Dict[str, Any]]]:
+    """Validate text and safe base64 raster data-URL image parts; never allow remote/file URLs."""
+    if isinstance(content, str):
+        return content[:max_text_chars]
+    if not isinstance(content, list):
+        return str(content or "")[:max_text_chars]
+
+    cleaned_parts: List[Dict[str, Any]] = []
+    remaining_chars = max_text_chars
+    image_count = 0
+    for part in content:
+        if not isinstance(part, dict):
+            continue
+        ptype = str(part.get("type") or "").strip().lower()
+        if ptype == "text":
+            txt = str(part.get("text") or "")
+            if txt and remaining_chars > 0:
+                piece = txt[:remaining_chars]
+                remaining_chars -= len(piece)
+                cleaned_parts.append({"type": "text", "text": piece})
+        elif ptype == "image_url" and keep_images and image_count < _MAX_IMAGES_PER_MESSAGE:
+            img_obj = part.get("image_url")
+            url = str(img_obj.get("url") or "").strip() if isinstance(img_obj, dict) else ""
+            if url and len(url) <= _MAX_IMAGE_DATA_URL_CHARS and _SAFE_DATA_IMAGE_URL_RE.match(url):
+                image_count += 1
+                cleaned_parts.append({"type": "image_url", "image_url": {"url": url}})
+
+    if not cleaned_parts:
+        return ""
+    if all(p.get("type") == "text" for p in cleaned_parts):
+        return "".join(str(p.get("text") or "") for p in cleaned_parts)
+    return cleaned_parts
+
+
+def _extract_message_plain_text(content: Any) -> str:
+    """Return concatenated plain text from either string or OpenAI multimodal part lists."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "\n".join(
+            str(part.get("text") or "")
+            for part in content
+            if isinstance(part, dict) and part.get("type") == "text"
+        ).strip()
+    return str(content or "")
+
+
+def _append_text_to_message_content(content: Any, addition: str) -> Any:
+    """Append trailing text to either string or multimodal list message content."""
+    if not addition:
+        return content
+    if isinstance(content, list):
+        updated = [dict(p) if isinstance(p, dict) else p for p in content]
+        for idx in range(len(updated) - 1, -1, -1):
+            part = updated[idx]
+            if isinstance(part, dict) and part.get("type") == "text":
+                part["text"] = str(part.get("text") or "") + addition
+                return updated
+        updated.append({"type": "text", "text": addition.strip()})
+        return updated
+    return str(content or "") + addition
+
+
+def _llm_web_query_rewriter(user_prompt: str) -> str:
+    """Use the resident model to distill a short search query or return NONE."""
+    llm = getattr(STATE, "llm", None)
+    if llm is None or not hasattr(llm, "create_chat_completion"):
+        return ""
+    try:
+        loaded_model = getattr(STATE, "loaded_model", None) or ""
+        is_qwen3 = bool(loaded_model and "qwen3" in loaded_model.lower())
+        sys_msg = (
+            "Decide whether the user's message requires looking up external public facts, news, weather, prices, or web pages on the internet. "
+            "Reply NONE for personal conversation, greetings, or questions answerable without searching online. "
+            "Otherwise reply ONLY with a concise 2-7 word search query."
+        )
+        usr_msg = str(user_prompt or "")[:600]
+        if is_qwen3:
+            sys_msg += "\n/no_think"
+            usr_msg += "\n/no_think"
+        resp = llm.create_chat_completion(
+            messages=[
+                {"role": "system", "content": sys_msg},
+                {"role": "user", "content": usr_msg},
+            ],
+            temperature=0.0,
+            top_p=0.9,
+            max_tokens=48,
+            stream=False,
+        )
+        raw = str(((resp.get("choices") or [{}])[0].get("message") or {}).get("content") or "")
+        raw = _strip_think_blocks(raw)
+        raw = re.sub(r"[\r\n\"'`]+", " ", raw).strip()
+        norm = re.sub(r"[\s.!?]+$", "", raw).upper()
+        if not raw or norm in ("NONE", "NO", "N/A", "NONE NEEDED", "NO SEARCH", "NO SEARCH NEEDED"):
+            return "NONE"
+        if len(raw) > 120:
+            return "NONE"
+        return raw
+    except Exception:
+        return "NONE"
+
 
 def _prepare_messages(req: ChatRequest) -> tuple[List[Dict[str, Any]], bool, bool]:
     settings = load_settings()
     show_reasoning = req.show_reasoning if req.show_reasoning is not None else bool(settings.get("show_reasoning", False))
-    messages = [message.model_dump(exclude_none=True) for message in req.messages]
+    keep_images = bool(getattr(STATE, "loaded_vision_capable", False))
+    turn_sources: List[Dict[str, Any]] = []
+    turn_warnings: List[str] = []
+    vision_skipped = False
+    messages = []
+    for message in req.messages:
+        dumped = message.model_dump(exclude_none=True)
+        raw_content = dumped.get("content")
+        if raw_content is not None:
+            if (
+                not keep_images
+                and isinstance(raw_content, list)
+                and any(isinstance(p, dict) and p.get("type") == "image_url" for p in raw_content)
+            ):
+                vision_skipped = True
+            dumped["content"] = _sanitize_message_content(raw_content, keep_images=keep_images)
+        messages.append(dumped)
+
+    if vision_skipped:
+        turn_warnings.append(
+            "Loaded model does not have a vision projector (mmproj) active; attached image(s) were skipped. "
+            "Pair an mmproj file or choose a vision model in CONFIG."
+        )
+
+    latest_user_msg = next((m for m in reversed(messages) if m.get("role") == "user"), None)
+    latest_user_plain = _extract_message_plain_text(latest_user_msg.get("content")) if latest_user_msg else ""
+
+    web_on = req.use_web if req.use_web is not None else bool(settings.get("web_enabled", False))
+    web_cite = req.web_cite_sources if req.web_cite_sources is not None else bool(settings.get("web_cite_sources", True))
+    query_core = re.sub(
+        r"\[Attached File:\s*([^\]]+)\][\s\S]*?(?:\[/Attached File\]|\Z)",
+        "",
+        latest_user_plain,
+    ).strip()
+
+    if web_on and query_core and gather_web_context is not None:
+        web_mode = str(settings.get("web_search_mode") or "smart")
+        rewriter = _llm_web_query_rewriter if web_mode == "smart" else None
+        try:
+            web_res = gather_web_context(
+                user_text=query_core,
+                provider=str(settings.get("web_provider") or "auto"),
+                searxng_url=str(settings.get("web_searxng_url") or ""),
+                api_key=str(settings.get("web_api_key") or ""),
+                search_mode=web_mode,
+                query_rewriter=rewriter,
+                max_results=4,
+            )
+            turn_sources = web_res.get("sources") or []
+            turn_warnings.extend(web_res.get("warnings") or [])
+            ctx_block = str(web_res.get("context_block") or "").strip()
+            if ctx_block:
+                note = build_web_grounding_note(cite_sources=web_cite) if build_web_grounding_note is not None else ""
+                web_section = f"{note}\n{ctx_block}".strip()
+                if messages and messages[0].get("role") == "system":
+                    existing_sys = _extract_message_plain_text(messages[0].get("content"))
+                    messages[0]["content"] = (existing_sys.rstrip() + "\n\n" + web_section).strip()
+                else:
+                    messages.insert(0, {"role": "system", "content": web_section})
+        except Exception as exc:
+            log.warning(f"Web lookup error: {exc}")
+            turn_warnings.append(f"Web lookup failed: {exc}")
+
+    if latest_user_msg is not None and "[Attached File:" in latest_user_plain:
+        reminder = "[Respond directly to the attached file above by referencing its concrete details.]"
+        if reminder not in latest_user_plain:
+            latest_user_msg["content"] = _append_text_to_message_content(
+                latest_user_msg.get("content"),
+                "\n\n" + reminder,
+            )
+
+    STATE.last_turn_meta = {"sources": turn_sources, "warnings": turn_warnings}
     prepend_open_think = _apply_thinking_mode(show_reasoning)
 
     # Classic Qwen3 models without Jinja enable_thinking accept /no_think to stay direct.
     if not STATE._think_handlers and STATE.loaded_model and "qwen3" in STATE.loaded_model.lower() and not show_reasoning:
         for msg in messages:
-            if msg.get("role") in ("system", "user") and isinstance(msg.get("content"), str):
-                if "/no_think" not in msg["content"]:
-                    msg["content"] = msg["content"].rstrip() + "\n/no_think"
+            if msg.get("role") in ("system", "user"):
+                content = msg.get("content")
+                if isinstance(content, str):
+                    if "/no_think" not in content:
+                        msg["content"] = content.rstrip() + "\n/no_think"
+                elif isinstance(content, list):
+                    for part in reversed(content):
+                        if isinstance(part, dict) and part.get("type") == "text" and isinstance(part.get("text"), str):
+                            if "/no_think" not in part["text"]:
+                                part["text"] = part["text"].rstrip() + "\n/no_think"
+                            break
     return messages, show_reasoning, prepend_open_think
 
 
@@ -1510,7 +2048,20 @@ def _stream_generator(
     start = time.perf_counter()
     first_token_at: Optional[float] = None
     token_count = 0
-    prompt_tokens_est = max(1, sum(len(str(m.get("content") or "")) for m in messages) // 4 + len(messages) * 6)
+    prompt_chars = 0
+    prompt_images = 0
+    for m in messages:
+        content = m.get("content")
+        if isinstance(content, list):
+            for part in content:
+                if isinstance(part, dict):
+                    if part.get("type") == "text":
+                        prompt_chars += len(str(part.get("text") or ""))
+                    elif part.get("type") == "image_url":
+                        prompt_images += 1
+        elif content is not None:
+            prompt_chars += len(str(content))
+    prompt_tokens_est = max(1, prompt_chars // 4 + prompt_images * 256 + len(messages) * 6)
     aborted = False
     failed = False
     stream = None
@@ -1579,6 +2130,7 @@ def _stream_generator(
         total_est = prompt_tokens_est + token_count
         ctx_pct = min(100, round((total_est / n_ctx_now) * 100)) if n_ctx_now > 0 else 0
         vram_bytes = int(getattr(STATE, "loaded_vram_bytes", 0) or 0)
+        turn_meta = dict(getattr(STATE, "last_turn_meta", None) or {})
         yield _sse({
             "id": f"chatcmpl-{generation_id}",
             "object": "chat.completion.chunk",
@@ -1586,6 +2138,7 @@ def _stream_generator(
             "model": req.model,
             "choices": [],
             "ghost_meta": {
+                **turn_meta,
                 "tok_per_sec": round(rate_now, 1),
                 "prefill_sec": round(prefill_sec, 2),
                 "elapsed_sec": round(elapsed_now, 2),
@@ -1639,6 +2192,7 @@ def chat_completions(req: ChatRequest):
         raise HTTPException(status_code=409, detail="No model resident. Open CONFIG and click MOUNT first.")
 
     generation_id = STATE.begin_generation(bool(req.stream))
+    STATE.last_turn_meta = {}
     try:
         messages, show_reasoning, prepend_open_think = _prepare_messages(req)
     except Exception:
@@ -1688,7 +2242,9 @@ def chat_completions(req: ChatRequest):
         n_ctx_now = int(getattr(STATE, "loaded_context_size", 0) or 0)
         total_tok = int(usage.get("total_tokens") or (usage.get("prompt_tokens", 0) + usage.get("completion_tokens", 0)))
         vram_bytes = int(getattr(STATE, "loaded_vram_bytes", 0) or 0)
+        turn_meta = dict(getattr(STATE, "last_turn_meta", None) or {})
         out["ghost_meta"] = {
+            **turn_meta,
             "tok_per_sec": round(tps, 1),
             "prefill_sec": 0.0,
             "elapsed_sec": round(elapsed, 2),

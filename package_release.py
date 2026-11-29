@@ -52,6 +52,7 @@ def stage_clean_release(stage_dir: Path) -> None:
     # Complete first-party corresponding source for GPL-3.0-or-later compliance
     for name in (
         "ghost_terminal.py",
+        "terminal_web.py",
         "ghost_terminal.html",
         "build_terminal.py",
         "package_release.py",
