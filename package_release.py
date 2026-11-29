@@ -63,9 +63,10 @@ def stage_clean_release(stage_dir: Path) -> None:
             link_or_copy(src, stage_dir / "source" / name)
 
     # Assets
-    for f in (ROOT / "assets").glob("*"):
+    assets_root = ROOT / "assets"
+    for f in assets_root.rglob("*"):
         if f.is_file():
-            link_or_copy(f, stage_dir / "assets" / f.name)
+            link_or_copy(f, stage_dir / "assets" / f.relative_to(assets_root))
 
     # External llama.cpp / CUDA backends
     cuda_dir = ROOT / "backends" / "cuda"

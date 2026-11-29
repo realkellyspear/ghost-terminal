@@ -258,6 +258,8 @@ DEFAULT_SETTINGS = {
     "tts_voice": "silas",
     "flash_attn": True,
     "show_reasoning": False,
+    "ui_theme": "ghost-cyan",
+    "ui_icon_style": "custom",
     "temperature": 0.7,
     "top_p": 0.95,
     "min_p": 0.05,
@@ -317,6 +319,7 @@ class EngineState:
         self.loaded_kv_cache_type: Optional[str] = None
         self.loaded_chat_format: Optional[str] = None
         self.loaded_flash_attn: Optional[bool] = None
+        self.loaded_vram_bytes: int = 0
         self.prompt_opens_think: bool = False
         self._think_handlers: Dict[bool, Any] = {}
         self.locked = False  # coarse serialization guard
@@ -611,6 +614,13 @@ def _probe_nvidia_gpus() -> List[Dict[str, Any]]:
     return devices
 
 
+def _measure_free_vram_bytes() -> int:
+    try:
+        return sum(max(0, int(d.get("free_bytes") or 0)) for d in _probe_nvidia_gpus())
+    except Exception:
+        return 0
+
+
 def preflight_model(filename: str, context_size: int, flash_attn: bool = True) -> dict:
     """Estimate a conservative GPU layer count from GGUF and live VRAM data."""
     if "/" in filename or "\\" in filename or ".." in filename:
@@ -867,6 +877,7 @@ def unload_current_model() -> None:
         STATE.loaded_kv_cache_type = None
         STATE.loaded_chat_format = None
         STATE.loaded_flash_attn = None
+        STATE.loaded_vram_bytes = 0
         STATE.prompt_opens_think = False
         STATE._think_handlers = {}
 
@@ -961,6 +972,7 @@ def load_model(
             f"Loading '{filename}' (preflight n_gpu_layers={gpu_layers}, n_ctx={context_size}, flash_attn={use_flash_attn}) ..."
         )
         t0 = time.perf_counter()
+        vram_before = _measure_free_vram_bytes()
         try:
             STATE.llm = Llama(
                 model_path=str(path),
@@ -981,6 +993,8 @@ def load_model(
             unload_current_model()
             raise HTTPException(status_code=500, detail=f"Model load failed: {exc}") from exc
 
+        vram_after = _measure_free_vram_bytes()
+        measured_vram = max(0, vram_before - vram_after) if vram_before > 0 else 0
         dt = time.perf_counter() - t0
         STATE.loaded_model = filename
         STATE.loaded_at = time.time()
@@ -990,6 +1004,11 @@ def load_model(
         STATE.loaded_kv_cache_type = preflight["kv_cache_type"]
         STATE.loaded_chat_format = chat_format
         STATE.loaded_flash_attn = use_flash_attn
+        STATE.loaded_vram_bytes = (
+            max(int(preflight.get("predicted_gpu_bytes") or 0), measured_vram)
+            if gpu_layers > 0
+            else 0
+        )
         STATE._think_handlers, STATE.prompt_opens_think = _build_think_handlers(STATE.llm)
         log.info(f"Model '{filename}' resident in VRAM. Load time: {dt:.2f}s")
         return preflight, dt
@@ -1104,6 +1123,8 @@ class LoaderSettings(BaseModel):
     tts_voice: StrictStr = Field(default="silas", min_length=1, max_length=64)
     flash_attn: bool = True
     show_reasoning: bool = False
+    ui_theme: Literal["ghost-cyan", "paper-light", "phosphor-amber", "blood-moon", "stealth-mono"] = "ghost-cyan"
+    ui_icon_style: Literal["custom", "auto", "minimal"] = "custom"
     temperature: float = Field(default=0.7, ge=0.0, le=2.0)
     top_p: float = Field(default=0.95, ge=0.0, le=1.0)
     min_p: float = Field(default=0.05, ge=0.0, le=1.0)
@@ -1143,6 +1164,15 @@ def loader_page():
     if not HTML_PATH.is_file():
         raise HTTPException(status_code=500, detail=f"Terminal UI not found: {HTML_PATH}")
     return FileResponse(HTML_PATH, media_type="text/html")
+
+
+@app.get("/assets/icons/{filename}")
+def loader_icon_asset(filename: str):
+    safe_name = Path(filename).name
+    path = ASSET_DIR / "icons" / safe_name
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Icon asset not found.")
+    return FileResponse(path, headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/assets/{filename}")
@@ -1196,6 +1226,7 @@ def load_endpoint(req: LoadRequest):
         "kv_cache_type": preflight["kv_cache_type"],
         "chat_format": req.chat_format,
         "flash_attn": preflight["flash_attn"],
+        "vram_gb": round(STATE.loaded_vram_bytes / GIB, 2) if STATE.loaded_vram_bytes else 0.0,
         "preflight": preflight,
     }
 
@@ -1237,6 +1268,7 @@ def status():
         "backend": BACKEND_NAME,
         "resident_model": STATE.loaded_model,
         "n_gpu_layers": STATE.loaded_gpu_layers,
+        "vram_gb": round(STATE.loaded_vram_bytes / GIB, 2) if STATE.loaded_vram_bytes else 0.0,
         "n_ctx": STATE.loaded_context_size,
         "kv_cache_type": STATE.loaded_kv_cache_type,
         "chat_format": STATE.loaded_chat_format,
@@ -1245,6 +1277,43 @@ def status():
         "generating": STATE.busy,
         "models_available": len(scan_models()),
         "offline": True,
+    }
+
+
+@app.get("/v1/info")
+def system_info():
+    """Return local-only version, hardware summary, active model, and folder paths."""
+    devices = _probe_nvidia_gpus()
+    return {
+        "version": app.version,
+        "engine": "GHoSt-Terminal",
+        "is_frozen": IS_FROZEN,
+        "python_version": sys.version.split()[0],
+        "platform": sys.platform,
+        "backend": BACKEND_NAME,
+        "physical_cores": N_THREADS,
+        "gpu_devices": [
+            {
+                "name": str(d.get("name") or "GPU"),
+                "total_gib": round(int(d.get("total_bytes") or 0) / GIB, 2),
+                "free_gib": round(int(d.get("free_bytes") or 0) / GIB, 2),
+            }
+            for d in devices
+        ],
+        "resident_model": STATE.loaded_model,
+        "n_ctx": STATE.loaded_context_size,
+        "gpu_layers": STATE.loaded_gpu_layers,
+        "vram_gb": round(STATE.loaded_vram_bytes / GIB, 2) if STATE.loaded_vram_bytes else 0.0,
+        "kv_cache_type": STATE.loaded_kv_cache_type,
+        "flash_attn": STATE.loaded_flash_attn,
+        "paths": {
+            "app_dir": str(APP_DIR),
+            "model_dir": str(MODEL_DIR),
+            "piper_dir": str(PIPER_MODEL_DIR),
+            "icons_dir": str(ASSET_DIR / "icons"),
+            "settings_path": str(SETTINGS_PATH),
+            "log_path": str(LOG_PATH),
+        },
     }
 
 app.add_middleware(
@@ -1439,7 +1508,9 @@ def _stream_generator(
     prepend_open_think: bool = False,
 ):
     start = time.perf_counter()
+    first_token_at: Optional[float] = None
     token_count = 0
+    prompt_tokens_est = max(1, sum(len(str(m.get("content") or "")) for m in messages) // 4 + len(messages) * 6)
     aborted = False
     failed = False
     stream = None
@@ -1476,6 +1547,8 @@ def _stream_generator(
                 content = delta.get("content")
                 delta.pop("reasoning_content", None)
                 if isinstance(content, str) and content:
+                    if first_token_at is None:
+                        first_token_at = time.perf_counter()
                     if prepend_open_think and not opened_think:
                         opened_think = True
                         if not content.lstrip().lower().startswith("<think>"):
@@ -1492,9 +1565,38 @@ def _stream_generator(
 
         residual = think_gate.flush()
         if residual:
+            if first_token_at is None:
+                first_token_at = time.perf_counter()
             yield delta_chunk(residual)
         if aborted:
             yield delta_chunk(finish="stop", ghost_aborted=True)
+
+        elapsed_now = max(0.01, time.perf_counter() - start)
+        prefill_sec = max(0.0, (first_token_at - start) if first_token_at else 0.0)
+        decode_now = max(0.01, elapsed_now - prefill_sec)
+        rate_now = token_count / decode_now if token_count > 0 else 0.0
+        n_ctx_now = int(getattr(STATE, "loaded_context_size", 0) or 0)
+        total_est = prompt_tokens_est + token_count
+        ctx_pct = min(100, round((total_est / n_ctx_now) * 100)) if n_ctx_now > 0 else 0
+        vram_bytes = int(getattr(STATE, "loaded_vram_bytes", 0) or 0)
+        yield _sse({
+            "id": f"chatcmpl-{generation_id}",
+            "object": "chat.completion.chunk",
+            "created": int(time.time()),
+            "model": req.model,
+            "choices": [],
+            "ghost_meta": {
+                "tok_per_sec": round(rate_now, 1),
+                "prefill_sec": round(prefill_sec, 2),
+                "elapsed_sec": round(elapsed_now, 2),
+                "prompt_tokens_est": total_est,
+                "n_ctx": n_ctx_now,
+                "ctx_pct": ctx_pct,
+                "vram_gb": round(vram_bytes / (1024 ** 3), 2) if vram_bytes else 0.0,
+                "gpu_layers": getattr(STATE, "loaded_gpu_layers", None),
+                "chunks": token_count,
+            },
+        })
         yield "data: [DONE]\n\n"
     except Exception as exc:
         failed = True
@@ -1582,6 +1684,20 @@ def chat_completions(req: ChatRequest):
     elapsed = time.perf_counter() - start
     usage = out.get("usage", {})
     tps = usage.get("completion_tokens", 0) / elapsed if elapsed > 0 else 0.0
+    if isinstance(out, dict):
+        n_ctx_now = int(getattr(STATE, "loaded_context_size", 0) or 0)
+        total_tok = int(usage.get("total_tokens") or (usage.get("prompt_tokens", 0) + usage.get("completion_tokens", 0)))
+        vram_bytes = int(getattr(STATE, "loaded_vram_bytes", 0) or 0)
+        out["ghost_meta"] = {
+            "tok_per_sec": round(tps, 1),
+            "prefill_sec": 0.0,
+            "elapsed_sec": round(elapsed, 2),
+            "prompt_tokens_est": total_tok,
+            "n_ctx": n_ctx_now,
+            "ctx_pct": min(100, round((total_tok / n_ctx_now) * 100)) if n_ctx_now > 0 else 0,
+            "vram_gb": round(vram_bytes / (1024 ** 3), 2) if vram_bytes else 0.0,
+            "gpu_layers": getattr(STATE, "loaded_gpu_layers", None),
+        }
     log.info(
         f"COMPLETION :: model={req.model} prompt_tok={usage.get('prompt_tokens', '?')} "
         f"completion_tok={usage.get('completion_tokens', '?')} time={elapsed:.2f}s speed={tps:.2f} tok/s"

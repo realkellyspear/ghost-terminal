@@ -1,7 +1,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Kelly Spear -->
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="ghost-cyan" data-icons="custom">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -11,23 +11,168 @@
     <link rel="icon" type="image/x-icon" href="/assets/ghost_icon.ico">
     <title>GHoSt Terminal</title>
     <style>
-        :root {
+        :root,
+        html[data-theme="ghost-cyan"] {
             --bg: #060c12;
             --bg-glow: #0a1b26;
+            --rail-bg: rgba(7, 14, 20, 0.96);
+            --header-bg: rgba(7, 14, 20, 0.94);
             --panel: #0d1822;
             --panel-raised: #12212d;
+            --panel-inset: #050b10;
+            --empty-bg: rgba(13, 24, 34, 0.75);
+            --user-bubble: #0b2230;
+            --code-bg: #0a1620;
             --line: #1f3547;
+            --modal-border: #1f4a5e;
             --cyan: #22e8f2;
             --cyan-hover: #7af4fa;
             --aqua: #14f0c4;
             --navy: #04121c;
             --cyan-glow: 0 0 16px rgba(34, 232, 242, 0.22);
             --text: #eaf7fa;
+            --text-strong: #ffffff;
+            --label-text: #c5dde4;
+            --em-text: #bdeff5;
             --muted: #8fb0bc;
+            --accent-soft: rgba(34, 232, 242, 0.08);
+            --accent-soft-strong: rgba(34, 232, 242, 0.14);
+            --accent-border: rgba(34, 232, 242, 0.55);
+            --action-divider: rgba(255, 255, 255, 0.05);
+            --backdrop: rgba(0, 0, 0, 0.78);
             --ok: #14f0c4;
             --warn: #ffc56e;
             --danger: #ff8585;
         }
+        html[data-theme="paper-light"] {
+            --bg: #f5f6f4;
+            --bg-glow: #ffffff;
+            --rail-bg: #eaeded;
+            --header-bg: rgba(245, 246, 244, 0.96);
+            --panel: #ffffff;
+            --panel-raised: #f0f2f4;
+            --panel-inset: #e8ecee;
+            --empty-bg: #ffffff;
+            --user-bubble: #e6f2f5;
+            --code-bg: #eef1f3;
+            --line: #cfd6d9;
+            --modal-border: #aeb9be;
+            --cyan: #0b6e82;
+            --cyan-hover: #085666;
+            --aqua: #0b6e82;
+            --navy: #ffffff;
+            --cyan-glow: 0 2px 10px rgba(11, 110, 130, 0.16);
+            --text: #182026;
+            --text-strong: #0b1014;
+            --label-text: #2c3840;
+            --em-text: #0b5a6b;
+            --muted: #56636b;
+            --accent-soft: rgba(11, 110, 130, 0.09);
+            --accent-soft-strong: rgba(11, 110, 130, 0.16);
+            --accent-border: rgba(11, 110, 130, 0.45);
+            --action-divider: rgba(0, 0, 0, 0.08);
+            --backdrop: rgba(15, 23, 28, 0.48);
+            --ok: #0f7a4c;
+            --warn: #a15c07;
+            --danger: #c62828;
+        }
+        html[data-theme="phosphor-amber"] {
+            --bg: #070502;
+            --bg-glow: #1a1004;
+            --rail-bg: rgba(10, 7, 2, 0.97);
+            --header-bg: rgba(10, 7, 2, 0.95);
+            --panel: #100b04;
+            --panel-raised: #191208;
+            --panel-inset: #080501;
+            --empty-bg: rgba(16, 11, 4, 0.84);
+            --user-bubble: #1d1305;
+            --code-bg: #140d04;
+            --line: #3b2a12;
+            --modal-border: #63441b;
+            --cyan: #ffb02e;
+            --cyan-hover: #ffca6b;
+            --aqua: #f59223;
+            --navy: #140b00;
+            --cyan-glow: 0 0 16px rgba(255, 176, 46, 0.24);
+            --text: #faebd2;
+            --text-strong: #fff8eb;
+            --label-text: #e2caa3;
+            --em-text: #ffd68c;
+            --muted: #b09162;
+            --accent-soft: rgba(255, 176, 46, 0.1);
+            --accent-soft-strong: rgba(255, 176, 46, 0.18);
+            --accent-border: rgba(255, 176, 46, 0.5);
+            --action-divider: rgba(255, 220, 160, 0.08);
+            --backdrop: rgba(0, 0, 0, 0.82);
+            --ok: #a6e22e;
+            --warn: #ffca52;
+            --danger: #ff7066;
+        }
+        html[data-theme="blood-moon"] {
+            --bg: #0d0a0c;
+            --bg-glow: #280c15;
+            --rail-bg: rgba(14, 9, 12, 0.97);
+            --header-bg: rgba(15, 10, 13, 0.95);
+            --panel: #151013;
+            --panel-raised: #1f161b;
+            --panel-inset: #0b0709;
+            --empty-bg: rgba(21, 16, 19, 0.85);
+            --user-bubble: #25121a;
+            --code-bg: #1b1116;
+            --line: #3d222c;
+            --modal-border: #682f42;
+            --cyan: #e04664;
+            --cyan-hover: #f26b85;
+            --aqua: #b82946;
+            --navy: #fff5f7;
+            --cyan-glow: 0 0 16px rgba(224, 70, 100, 0.25);
+            --text: #f5ecee;
+            --text-strong: #ffffff;
+            --label-text: #decad0;
+            --em-text: #f7b2bf;
+            --muted: #ae8f98;
+            --accent-soft: rgba(224, 70, 100, 0.11);
+            --accent-soft-strong: rgba(224, 70, 100, 0.2);
+            --accent-border: rgba(224, 70, 100, 0.52);
+            --action-divider: rgba(255, 210, 220, 0.08);
+            --backdrop: rgba(0, 0, 0, 0.82);
+            --ok: #6be0a6;
+            --warn: #f4c167;
+            --danger: #ff7b89;
+        }
+        html[data-theme="stealth-mono"] {
+            --bg: #0b0b0c;
+            --bg-glow: #18181b;
+            --rail-bg: rgba(12, 12, 14, 0.97);
+            --header-bg: rgba(12, 12, 14, 0.95);
+            --panel: #141416;
+            --panel-raised: #1d1d21;
+            --panel-inset: #080809;
+            --empty-bg: rgba(20, 20, 22, 0.85);
+            --user-bubble: #202024;
+            --code-bg: #18181b;
+            --line: #323238;
+            --modal-border: #4e4e58;
+            --cyan: #f4f4f5;
+            --cyan-hover: #ffffff;
+            --aqua: #d4d4d8;
+            --navy: #09090b;
+            --cyan-glow: 0 0 14px rgba(244, 244, 245, 0.16);
+            --text: #f4f4f5;
+            --text-strong: #ffffff;
+            --label-text: #d4d4d8;
+            --em-text: #e4e4e7;
+            --muted: #9b9ba6;
+            --accent-soft: rgba(244, 244, 245, 0.08);
+            --accent-soft-strong: rgba(244, 244, 245, 0.16);
+            --accent-border: rgba(244, 244, 245, 0.45);
+            --action-divider: rgba(255, 255, 255, 0.08);
+            --backdrop: rgba(0, 0, 0, 0.8);
+            --ok: #d4d4d8;
+            --warn: #fbbf24;
+            --danger: #f87171;
+        }
+
         * { box-sizing: border-box; }
         *::-webkit-scrollbar { width: 8px; height: 8px; }
         *::-webkit-scrollbar-track { background: var(--panel); }
@@ -39,24 +184,268 @@
             font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
             margin: 0;
             height: 100vh;
+            height: 100dvh;
+            display: flex;
+            flex-direction: row;
+            overflow: hidden;
+            font-size: 14px;
+        }
+
+        /* Collapsible Left Side Rail */
+        .side-rail {
+            width: 64px;
+            flex-shrink: 0;
+            background: var(--rail-bg);
+            border-right: 1px solid var(--line);
             display: flex;
             flex-direction: column;
+            gap: 8px;
+            padding: 10px 8px;
+            transition: width 0.18s ease;
+            z-index: 15;
+            overflow-y: auto;
+            overflow-x: hidden;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        .side-rail.expanded {
+            width: 222px;
+            padding: 10px 10px;
+        }
+        .rail-toggle {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            width: 100%;
+            min-height: 46px;
+            padding: 6px;
+            border-radius: 10px;
+            background: var(--accent-soft);
+            border: 1px solid var(--accent-border);
+            color: var(--text);
+            cursor: pointer;
+            transition: 0.18s;
+        }
+        .side-rail.expanded .rail-toggle {
+            justify-content: flex-start;
+            padding: 6px 10px;
+        }
+        .rail-toggle:hover:not(:disabled) {
+            background: var(--accent-soft-strong);
+            border-color: var(--cyan);
+            box-shadow: var(--cyan-glow);
+        }
+        .rail-ghost-img {
+            width: 30px;
+            height: 30px;
+            object-fit: contain;
+            flex-shrink: 0;
+        }
+        .rail-ghost-svg {
+            width: 24px;
+            height: 24px;
+            fill: none;
+            stroke: var(--cyan);
+            stroke-width: 1.9;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            flex-shrink: 0;
+        }
+        .rail-brand {
+            font-size: 14.5px;
+            font-weight: 800;
+            letter-spacing: 0.02em;
+            white-space: nowrap;
+            overflow: hidden;
+            flex: 1;
+            text-align: left;
+            color: var(--text);
+        }
+        .rail-brand span { color: var(--cyan); }
+        .rail-chevron {
             font-size: 14px;
+            color: var(--muted);
+            flex-shrink: 0;
+        }
+        .rail-nav {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            flex: 1;
+        }
+        .rail-bottom {
+            margin-top: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            padding-top: 8px;
+            border-top: 1px solid var(--line);
+            flex-shrink: 0;
+        }
+        .rail-btn {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 11px;
+            width: 100%;
+            min-height: 40px;
+            padding: 7px 8px;
+            border-radius: 9px;
+            background: transparent;
+            color: var(--text);
+            border: 1px solid transparent;
+            font-size: 12.5px;
+            font-weight: 650;
+            text-align: left;
+            white-space: nowrap;
+        }
+        .side-rail.expanded .rail-btn {
+            justify-content: flex-start;
+            padding: 7px 11px;
+        }
+        .rail-btn img.icon-sig {
+            width: 22px;
+            height: 22px;
+            object-fit: contain;
+            flex-shrink: 0;
+        }
+        .rail-btn svg.icon-min {
+            width: 20px;
+            height: 20px;
+            fill: none;
+            stroke: currentColor;
+            stroke-width: 1.9;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            flex-shrink: 0;
+        }
+        html[data-icons="custom"] .icon-min { display: none; }
+        html[data-icons="minimal"] .icon-sig { display: none; }
+        .rail-btn:hover:not(:disabled) {
+            border-color: var(--cyan);
+            color: var(--text-strong);
+            background: var(--accent-soft);
+            box-shadow: var(--cyan-glow);
+        }
+        .rail-btn.rail-primary {
+            background: var(--accent-soft);
+            border-color: var(--accent-border);
+            color: var(--text-strong);
+        }
+        .rail-btn.rail-primary:hover:not(:disabled) {
+            background: var(--accent-soft-strong);
+            border-color: var(--cyan);
+        }
+        .rail-sep {
+            height: 1px;
+            background: var(--line);
+            margin: 3px 4px;
+            flex-shrink: 0;
+        }
+        .side-rail:not(.expanded) .rail-label,
+        .side-rail:not(.expanded) .rail-brand,
+        .side-rail:not(.expanded) .rail-chevron {
+            display: none;
+        }
+        .rail-backdrop {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.65);
+            z-index: 14;
+            backdrop-filter: blur(2px);
+        }
+
+        /* Main Workspace */
+        .app-main {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+            overflow: hidden;
         }
         header {
             border-bottom: 1px solid var(--line);
-            padding: 8px 20px;
+            padding: 9px 18px;
             display: flex;
             justify-content: space-between;
             align-items: center;
-            gap: 12px;
+            gap: 10px;
             flex-wrap: wrap;
-            background: rgba(7, 14, 20, 0.94);
+            background: var(--header-bg);
+            flex-shrink: 0;
         }
-        .brand { display: flex; align-items: center; gap: 12px; }
-        .brand img { height: 52px; width: auto; object-fit: contain; }
-        .header-controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-        #status-indicator { color: var(--muted); font-size: 12.5px; font-weight: 600; }
+        .mobile-hamburger {
+            display: none;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            padding: 6px 9px;
+            background: var(--accent-soft);
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            color: var(--text);
+            flex-shrink: 0;
+        }
+        .mobile-hamburger svg {
+            width: 18px;
+            height: 18px;
+            stroke: currentColor;
+            fill: none;
+            stroke-width: 2.2;
+            stroke-linecap: round;
+        }
+        .header-controls {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+            flex-wrap: wrap;
+            flex: 1;
+            min-width: 0;
+        }
+        .badge {
+            font-size: 12px;
+            padding: 5px 11px;
+            border-radius: 999px;
+            border: 1px solid var(--line);
+            background: var(--panel-raised);
+            color: var(--muted);
+            cursor: pointer;
+            user-select: none;
+            transition: 0.2s;
+            max-width: 340px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .badge:hover {
+            border-color: var(--cyan);
+            color: var(--text);
+        }
+        .badge.active {
+            border-color: var(--accent-border);
+            color: var(--cyan);
+            background: var(--accent-soft);
+        }
+        .telemetry-pill {
+            font-family: Consolas, monospace;
+            font-size: 11.5px;
+            color: var(--muted);
+            padding: 4px 10px;
+            border-radius: 999px;
+            border: 1px solid var(--line);
+            background: var(--panel-inset);
+            white-space: nowrap;
+        }
+        #status-indicator {
+            color: var(--muted);
+            font-size: 12px;
+            font-weight: 700;
+            margin-left: auto;
+            white-space: nowrap;
+        }
         button {
             background: linear-gradient(135deg, var(--cyan), var(--aqua));
             color: var(--navy);
@@ -78,7 +467,7 @@
         button.secondary:hover:not(:disabled) {
             border-color: var(--cyan);
             color: var(--cyan);
-            background: rgba(34, 232, 242, 0.08);
+            background: var(--accent-soft);
         }
         button:disabled { opacity: 0.45; cursor: wait; }
         #chat-container {
@@ -98,7 +487,7 @@
             padding: 28px;
             border: 1px solid var(--line);
             border-radius: 12px;
-            background: rgba(13, 24, 34, 0.75);
+            background: var(--empty-bg);
         }
         .empty-state img { display: block; width: min(220px, 100%); height: auto; margin: 0 auto 12px; }
         .empty-state p { margin: 0; color: var(--muted); line-height: 1.5; }
@@ -117,8 +506,8 @@
         }
         .message.user {
             align-self: flex-end;
-            border-color: rgba(34, 232, 242, 0.55);
-            background: #0b2230;
+            border-color: var(--accent-border);
+            background: var(--user-bubble);
             min-width: 150px;
         }
         .message.ai {
@@ -127,10 +516,10 @@
             min-width: 220px;
         }
         .message-body { white-space: pre-wrap; overflow-wrap: anywhere; }
-        .message-body strong { color: #fff; font-weight: 700; }
-        .message-body em { color: #bdeff5; font-style: italic; }
+        .message-body strong { color: var(--text-strong); font-weight: 700; }
+        .message-body em { color: var(--em-text); font-style: italic; }
         .message-body code {
-            background: #0a1620;
+            background: var(--code-bg);
             border: 1px solid var(--line);
             border-radius: 4px;
             padding: 1px 5px;
@@ -138,7 +527,7 @@
             font-size: 12.5px;
         }
         .message-body pre {
-            background: #050b10;
+            background: var(--panel-inset);
             border: 1px solid var(--line);
             border-radius: 6px;
             padding: 10px 12px;
@@ -151,7 +540,7 @@
             justify-content: flex-end;
             align-items: center;
             padding-top: 4px;
-            border-top: 1px solid rgba(255, 255, 255, 0.05);
+            border-top: 1px solid var(--action-divider);
             opacity: 0.45;
             transition: opacity 0.15s ease;
         }
@@ -176,8 +565,8 @@
             transition: 0.15s;
         }
         .msg-btn:hover:not(:disabled) {
-            background: rgba(34, 232, 242, 0.14);
-            border-color: rgba(34, 232, 242, 0.45);
+            background: var(--accent-soft-strong);
+            border-color: var(--accent-border);
             color: var(--text);
             box-shadow: none;
         }
@@ -203,8 +592,8 @@
         .msg-btn.speaker-btn { display: inline-flex; align-items: center; justify-content: center; padding: 3px 7px; }
         .msg-btn.speaker-btn.playing {
             color: var(--aqua);
-            border-color: rgba(20, 240, 196, 0.55);
-            background: rgba(20, 240, 196, 0.14);
+            border-color: var(--accent-border);
+            background: var(--accent-soft-strong);
         }
         .msg-btn.speaker-btn svg {
             width: 14px; height: 14px; fill: none; stroke: currentColor;
@@ -214,7 +603,7 @@
         .inline-edit-textarea {
             width: 100%;
             min-height: 110px;
-            background: #050b10;
+            background: var(--panel-inset);
             color: var(--text);
             border: 1px solid var(--cyan);
             border-radius: 7px;
@@ -241,6 +630,7 @@
             display: flex;
             gap: 10px;
             align-items: flex-end;
+            flex-shrink: 0;
         }
         input[type="text"], input[type="number"], textarea, select {
             background: var(--panel-raised);
@@ -263,7 +653,7 @@
             display: none;
             position: fixed;
             inset: 0;
-            background: rgba(0, 0, 0, 0.78);
+            background: var(--backdrop);
             justify-content: center;
             align-items: center;
             z-index: 20;
@@ -272,7 +662,7 @@
         }
         .modal-content {
             background: var(--panel);
-            border: 1px solid #1f4a5e;
+            border: 1px solid var(--modal-border);
             border-radius: 12px;
             padding: 18px 20px;
             width: min(780px, 100%);
@@ -293,11 +683,41 @@
         .modal-header h3 { margin: 0; color: var(--cyan); letter-spacing: 0.03em; }
         .modal-header small { display: block; color: var(--muted); font-weight: 400; letter-spacing: 0; margin-top: 2px; }
         .control-group { display: flex; flex-direction: column; gap: 5px; }
-        label { font-size: 13.5px; color: #c5dde4; font-weight: 500; }
+        label { font-size: 13.5px; color: var(--label-text); font-weight: 500; }
         .control-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
         .control-group input[type="number"], .control-group select, .control-group textarea { width: 100%; min-width: 0; }
         .control-group small { color: var(--muted); line-height: 1.4; font-size: 12px; }
         .control-group textarea { min-height: 68px; resize: vertical; }
+        .section-card {
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            padding: 12px 14px;
+            background: var(--panel-inset);
+            display: flex;
+            flex-direction: column;
+            gap: 9px;
+        }
+        .section-card strong.section-title {
+            color: var(--cyan);
+            font-size: 13px;
+        }
+        .path-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 7px 10px;
+            border: 1px solid var(--line);
+            border-radius: 7px;
+            background: var(--panel-raised);
+            font-size: 12px;
+        }
+        .path-row code {
+            font-family: Consolas, monospace;
+            font-size: 11.5px;
+            color: var(--text);
+            overflow-wrap: anywhere;
+        }
         .fit-report {
             padding: 10px 12px;
             border-radius: 7px;
@@ -310,25 +730,90 @@
         }
         .fit-report[data-warning="true"] { border-color: rgba(255, 197, 110, 0.55); }
         .status-line { min-height: 1.3em; color: var(--muted); font-size: 13px; }
-        @media (max-width: 680px) {
-            header { padding: 8px 14px; }
-            .brand img { height: 40px; }
+        @media (max-width: 760px) {
+            .mobile-hamburger { display: inline-flex; }
+            .side-rail {
+                position: fixed;
+                top: 0;
+                bottom: 0;
+                left: 0;
+                width: min(248px, 82vw);
+                transform: translateX(-106%);
+                transition: transform 0.2s ease;
+                z-index: 16;
+                box-shadow: 8px 0 32px rgba(0, 0, 0, 0.75);
+            }
+            .side-rail.mobile-open { transform: translateX(0); }
+            .side-rail .rail-toggle { justify-content: flex-start; padding: 6px 10px; }
+            .side-rail .rail-btn { justify-content: flex-start; padding: 9px 11px; }
+            .side-rail .rail-label,
+            .side-rail .rail-brand,
+            .side-rail .rail-chevron { display: inline; }
+            .rail-backdrop.open { display: block; }
+            header { padding: 8px 12px; gap: 8px; }
             .control-grid { grid-template-columns: 1fr; }
+            #chat-container { width: calc(100% - 20px); padding: 14px 0; }
+            #input-area { width: calc(100% - 20px); }
             .message { max-width: 94%; }
             .message-actions { opacity: 0.9; }
+            #status-indicator { margin-left: 0; }
         }
     </style>
 </head>
 <body>
 
-<header>
-    <div class="brand">
-        <img src="/assets/ghost_wordmark.png" alt="GHoSt Terminal — GPU Hosted Static Terminal">
+<nav id="side-rail" class="side-rail expanded" aria-label="Primary Navigation">
+    <button id="rail-toggle-btn" class="rail-toggle" type="button" onclick="toggleSideRail()" title="Expand or collapse sidebar menu" aria-expanded="true">
+        <img src="/assets/icons/ghost_toggle.png" class="rail-ghost-img icon-sig" alt="GHoSt Terminal Menu" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='block';">
+        <svg class="rail-ghost-svg icon-min" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 3a7 7 0 0 0-7 7v9l2.3-1.6L9.7 19 12 17.4 14.3 19l2.4-1.6L19 19v-9a7 7 0 0 0-7-7Z"/>
+            <circle cx="9.5" cy="10" r="1"/><circle cx="14.5" cy="10" r="1"/>
+        </svg>
+        <span class="rail-brand">GHoSt <span>Terminal</span></span>
+        <span id="rail-chevron" class="rail-chevron" aria-hidden="true">&#x2039;</span>
+    </button>
+    <div class="rail-nav">
+        <button id="new-chat-button" class="rail-btn rail-primary" type="button" onclick="startNewChat()" title="Clear this conversation and reset the model context">
+            <img src="/assets/icons/nav_new_chat.png" class="icon-sig" alt="" aria-hidden="true" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='block';">
+            <svg class="icon-min" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><line x1="12" y1="7" x2="12" y2="13"/><line x1="9" y1="10" x2="15" y2="10"/></svg>
+            <span class="rail-label">NEW CHAT</span>
+        </button>
+        <button id="save-clear-button" class="rail-btn" type="button" onclick="saveAndClearChat()" title="Save this chat as a local Markdown transcript and clear the window">
+            <img src="/assets/icons/nav_save_clear.png" class="icon-sig" alt="" aria-hidden="true" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='block';">
+            <svg class="icon-min" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+            <span class="rail-label">SAVE &amp; CLEAR</span>
+        </button>
+        <div class="rail-sep"></div>
+        <button id="nav-config-button" class="rail-btn" type="button" onclick="openSettings()" title="Engine Config: GGUF Models, VRAM Preflight, Context, and Samplers">
+            <img src="/assets/icons/nav_config.png" class="icon-sig" alt="" aria-hidden="true" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='block';">
+            <svg class="icon-min" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></svg>
+            <span class="rail-label">CONFIG</span>
+        </button>
     </div>
+    <div class="rail-bottom">
+        <button id="nav-app-settings-button" class="rail-btn" type="button" onclick="openAppSettingsModal()" title="App Settings: Themes, Icon Pack, Piper Voice, and Display">
+            <img src="/assets/icons/nav_settings.png" class="icon-sig" alt="" aria-hidden="true" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='block';">
+            <svg class="icon-min" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.09a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            <span class="rail-label">SETTINGS</span>
+        </button>
+        <button id="nav-info-button" class="rail-btn" type="button" onclick="openInfoModal()" title="System Info, Hardware, Local Folder Paths, and License">
+            <img src="/assets/icons/nav_info.png" class="icon-sig" alt="" aria-hidden="true" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='block';">
+            <svg class="icon-min" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+            <span class="rail-label">INFO</span>
+        </button>
+    </div>
+</nav>
+<div id="rail-backdrop" class="rail-backdrop" onclick="closeMobileNav()"></div>
+
+<div class="app-main">
+<header id="top-bar">
     <div class="header-controls">
+        <button id="mobile-menu-button" class="mobile-hamburger" type="button" onclick="openMobileNav()" title="Open menu" aria-label="Open menu">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+        </button>
+        <span id="model-badge" class="badge" onclick="openSettings()" title="Active local GGUF model — click to open CONFIG">NO MODEL LOADED</span>
+        <span id="telemetry-pill" class="telemetry-pill" title="Live prefill, decode speed, context window, and VRAM usage">0.0 tok/s</span>
         <span id="status-indicator">OFFLINE</span>
-        <button id="new-chat-button" class="secondary" onclick="startNewChat()" title="Clear this conversation and reset the model context">NEW CHAT</button>
-        <button class="secondary" onclick="openSettings()">[ CONFIG ]</button>
     </div>
 </header>
 
@@ -338,7 +823,9 @@
     <textarea id="user-input" rows="1" placeholder="Say something..." onkeydown="if(event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); sendMessage(); }"></textarea>
     <button id="send-button" onclick="sendMessage()">SEND</button>
 </div>
+</div>
 
+<!-- ENGINE CONFIG MODAL -->
 <div id="settings-modal" class="modal-backdrop">
     <div class="modal-content">
         <div class="modal-header">
@@ -389,7 +876,7 @@
 
         <div class="control-group">
             <label for="tts-voice">Read-Aloud Voice (<code>./piper_models</code>)</label>
-            <select id="tts-voice">
+            <select id="tts-voice" onchange="syncVoiceSelect(this.value)">
                 <option value="silas">Silas</option>
                 <option value="kara">Kara</option>
             </select>
@@ -417,7 +904,7 @@
                 <input type="range" id="repeat-penalty" min="0.8" max="1.5" step="0.01" value="1" oninput="document.getElementById('repeat-val').innerText = Number(this.value).toFixed(2)">
                 <label style="margin-top: 6px;">Presence Penalty (<span id="presence-val">0.00</span>)</label>
                 <input type="range" id="presence-penalty" min="-2" max="2" step="0.05" value="0" oninput="document.getElementById('presence-val').innerText = Number(this.value).toFixed(2)">
-                <label style="margin-top: 8px;"><input type="checkbox" id="show-reasoning" onchange="renderConversation()"> Show <code>&lt;think&gt;</code> reasoning disclosure</label>
+                <label style="margin-top: 8px;"><input type="checkbox" id="show-reasoning" onchange="syncShowReasoning(this.checked)"> Show <code>&lt;think&gt;</code> reasoning disclosure</label>
             </div>
         </div>
 
@@ -437,7 +924,7 @@
             <textarea id="stop-sequences" rows="2" placeholder="Optional stop strings"></textarea>
         </div>
 
-        <div style="display: flex; gap: 10px; align-items: center;">
+        <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
             <button onclick="saveAndClose()">SAVE SETTINGS &amp; CLOSE</button>
             <button class="secondary" onclick="closeSettings()">CANCEL</button>
         </div>
@@ -445,8 +932,114 @@
     </div>
 </div>
 
+<!-- APP & INTERFACE SETTINGS MODAL -->
+<div id="app-settings-modal" class="modal-backdrop">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h3>GHoSt Terminal // SETTINGS
+                <small>Themes, sidebar icons, and read-aloud preferences</small>
+            </h3>
+            <button class="secondary" onclick="closeAppSettingsModal(true)">CLOSE</button>
+        </div>
+
+        <div class="section-card">
+            <strong class="section-title">Appearance &amp; Icons</strong>
+            <div class="control-grid">
+                <div class="control-group">
+                    <label for="ui-theme-select">Color Theme</label>
+                    <select id="ui-theme-select" onchange="previewAppearanceSettings()">
+                        <option value="ghost-cyan">GHoSt Cyan (Default Dark Slate &amp; Cyan)</option>
+                        <option value="paper-light">Paper Light (Clean White &amp; Charcoal)</option>
+                        <option value="phosphor-amber">Phosphor Amber (Deep Black &amp; Retro Amber)</option>
+                        <option value="blood-moon">Blood Moon (Charcoal &amp; Deep Crimson)</option>
+                        <option value="stealth-mono">Stealth Mono (Dark Gray &amp; Crisp White)</option>
+                    </select>
+                </div>
+                <div class="control-group">
+                    <label for="ui-icon-style-select">Sidebar Icon Pack</label>
+                    <select id="ui-icon-style-select" onchange="previewAppearanceSettings()">
+                        <option value="custom">Custom Folder Icons (assets/icons/)</option>
+                        <option value="auto">Auto (Custom on GHoSt Cyan, Line SVG elsewhere)</option>
+                        <option value="minimal">Minimal Monochrome Line Icons</option>
+                    </select>
+                </div>
+            </div>
+            <small>Custom sidebar icons load from <code>./assets/icons/</code>. Drop PNG replacements in that folder anytime.</small>
+        </div>
+
+        <div class="section-card">
+            <strong class="section-title">Voice &amp; Display</strong>
+            <div class="control-grid">
+                <div class="control-group">
+                    <label for="app-tts-voice">Read-Aloud Voice (<code>./piper_models</code>)</label>
+                    <select id="app-tts-voice" onchange="syncVoiceSelect(this.value)">
+                        <option value="silas">Silas</option>
+                        <option value="kara">Kara</option>
+                    </select>
+                    <small>Local Piper TTS &mdash; runs offline with 0 GB VRAM.</small>
+                </div>
+                <div class="control-group" style="justify-content: center;">
+                    <label><input type="checkbox" id="app-show-reasoning" onchange="syncShowReasoning(this.checked)"> Show <code>&lt;think&gt;</code> reasoning disclosure in chat</label>
+                </div>
+            </div>
+        </div>
+
+        <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+            <button onclick="saveAppSettingsAndClose()">SAVE SETTINGS &amp; CLOSE</button>
+            <button class="secondary" onclick="closeAppSettingsModal(true)">CANCEL</button>
+        </div>
+        <div id="app-settings-message" class="status-line" role="status"></div>
+    </div>
+</div>
+
+<!-- SYSTEM INFO MODAL -->
+<div id="info-modal" class="modal-backdrop">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h3>GHoSt Terminal // SYSTEM INFO &amp; LOCAL PATHS</h3>
+            <button class="secondary" onclick="closeInfoModal()">CLOSE</button>
+        </div>
+
+        <div id="info-summary-grid" class="fit-report">Loading hardware &amp; runtime details...</div>
+
+        <div class="section-card">
+            <strong class="section-title">Local Folders &amp; Files</strong>
+            <div id="info-paths-list" style="display: flex; flex-direction: column; gap: 6px;"></div>
+        </div>
+
+        <div class="section-card">
+            <strong class="section-title">Wilde Mind Press &amp; Official Links</strong>
+            <div style="font-size: 12.5px; color: var(--text); line-height: 1.5;">
+                Created and published by <strong>Wilde Mind Press</strong> &mdash; independent local-first AI tools.
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 6px;">
+                <div class="path-row">
+                    <strong>Official Website</strong>
+                    <code><a href="https://ghost.wildemindpress.com" target="_blank" rel="noopener noreferrer" style="color: var(--cyan); text-decoration: none;">https://ghost.wildemindpress.com</a></code>
+                    <button type="button" class="secondary" style="padding: 4px 9px; font-size: 11px;" onclick="copyInfoPath('Official Website', 'https://ghost.wildemindpress.com')">COPY</button>
+                </div>
+                <div class="path-row">
+                    <strong>GitHub Repository</strong>
+                    <code><a href="https://github.com/realkellyspear/ghost-terminal" target="_blank" rel="noopener noreferrer" style="color: var(--cyan); text-decoration: none;">https://github.com/realkellyspear/ghost-terminal</a></code>
+                    <button type="button" class="secondary" style="padding: 4px 9px; font-size: 11px;" onclick="copyInfoPath('GitHub Repository', 'https://github.com/realkellyspear/ghost-terminal')">COPY</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="fit-report" style="font-size: 12px;">
+            <strong>Privacy &amp; License:</strong> GHoSt Terminal binds strictly to loopback (<code>127.0.0.1</code>) with zero telemetry. Application code is licensed under <strong>GNU GPL v3.0 or later</strong>.
+        </div>
+        <div id="info-modal-message" class="status-line" role="status"></div>
+    </div>
+</div>
+
 <script>
     const API = "/v1";
+    const VALID_UI_THEMES = new Set(["ghost-cyan", "paper-light", "phosphor-amber", "blood-moon", "stealth-mono"]);
+    const VALID_ICON_STYLES = new Set(["custom", "auto", "minimal"]);
+    const THEME_STORAGE_KEY = "ghost_terminal_ui_appearance";
+    const RAIL_STORAGE_KEY = "ghost_terminal_rail_expanded";
+
     let currentModel = "";
     const conversation = [];
     let editingIndex = null;
@@ -455,12 +1048,120 @@
     let activeStreamController = null;
     let streamingIndex = null;
     let abortRequested = false;
+    let lastLoadedVramGb = 0;
+    let lastTelemetry = null;
 
     const SPEAKER_ICON_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>`;
     const STOP_ICON_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"></rect></svg>`;
 
     const el = id => document.getElementById(id);
 
+    // ------------------------------------------------------------------
+    // Appearance & Side Rail
+    // ------------------------------------------------------------------
+    function resolveIconPack(theme, iconStyle) {
+        if (iconStyle === "custom" || iconStyle === "minimal") return iconStyle;
+        return theme === "ghost-cyan" ? "custom" : "minimal";
+    }
+
+    function applyThemeAndIcons(theme, iconStyle = "custom", persistLocal = true) {
+        const safeTheme = VALID_UI_THEMES.has(theme) ? theme : "ghost-cyan";
+        const safeIconStyle = VALID_ICON_STYLES.has(iconStyle) ? iconStyle : "custom";
+        const resolvedIcons = resolveIconPack(safeTheme, safeIconStyle);
+        document.documentElement.dataset.theme = safeTheme;
+        document.documentElement.dataset.icons = resolvedIcons;
+        if (persistLocal) {
+            try {
+                localStorage.setItem(THEME_STORAGE_KEY, JSON.stringify({
+                    ui_theme: safeTheme,
+                    ui_icon_style: safeIconStyle
+                }));
+            } catch (e) {}
+        }
+    }
+
+    (function hydrateSavedAppearance() {
+        try {
+            const raw = localStorage.getItem(THEME_STORAGE_KEY);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                applyThemeAndIcons(parsed.ui_theme, parsed.ui_icon_style, false);
+                return;
+            }
+        } catch (e) {}
+        applyThemeAndIcons("ghost-cyan", "custom", false);
+    })();
+
+    function previewAppearanceSettings() {
+        const theme = el("ui-theme-select")?.value || "ghost-cyan";
+        const iconStyle = el("ui-icon-style-select")?.value || "custom";
+        applyThemeAndIcons(theme, iconStyle, false);
+    }
+
+    function isMobileViewport() {
+        return window.innerWidth <= 760;
+    }
+
+    function applySideRailState(expanded) {
+        const rail = el("side-rail");
+        const toggleBtn = el("rail-toggle-btn");
+        const chev = el("rail-chevron");
+        if (!rail) return;
+        rail.classList.toggle("expanded", Boolean(expanded));
+        if (toggleBtn) toggleBtn.setAttribute("aria-expanded", expanded ? "true" : "false");
+        if (chev) chev.innerHTML = expanded ? "&#x2039;" : "&#x203A;";
+    }
+
+    function openMobileNav() {
+        el("side-rail")?.classList.add("mobile-open");
+        el("rail-backdrop")?.classList.add("open");
+    }
+
+    function closeMobileNav() {
+        el("side-rail")?.classList.remove("mobile-open");
+        el("rail-backdrop")?.classList.remove("open");
+    }
+
+    function toggleSideRail() {
+        if (isMobileViewport()) {
+            const rail = el("side-rail");
+            if (rail && rail.classList.contains("mobile-open")) closeMobileNav();
+            else openMobileNav();
+            return;
+        }
+        const rail = el("side-rail");
+        const nextExpanded = !(rail && rail.classList.contains("expanded"));
+        applySideRailState(nextExpanded);
+        try {
+            localStorage.setItem(RAIL_STORAGE_KEY, nextExpanded ? "1" : "0");
+        } catch (e) {}
+    }
+
+    (function hydrateSideRail() {
+        try {
+            const saved = localStorage.getItem(RAIL_STORAGE_KEY);
+            if (saved === "0") applySideRailState(false);
+            else applySideRailState(true);
+        } catch (e) {
+            applySideRailState(true);
+        }
+    })();
+
+    function syncVoiceSelect(value) {
+        if (!value) return;
+        if (el("tts-voice")) el("tts-voice").value = value;
+        if (el("app-tts-voice")) el("app-tts-voice").value = value;
+    }
+
+    function syncShowReasoning(checked) {
+        if (el("show-reasoning")) el("show-reasoning").checked = Boolean(checked);
+        if (el("app-show-reasoning")) el("app-show-reasoning").checked = Boolean(checked);
+        renderConversation(false);
+    }
+
+    // ------------------------------------------------------------------
+    // API helpers & Telemetry
+    // ------------------------------------------------------------------
     function extractApiError(data, status) {
         const detail = data && data.detail;
         if (Array.isArray(detail)) {
@@ -499,6 +1200,56 @@
         body: JSON.stringify(body)
     });
 
+    function updateModelBadge(modelName) {
+        const badge = el("model-badge");
+        if (!badge) return;
+        if (modelName) {
+            badge.innerText = modelName;
+            badge.classList.add("active");
+            badge.title = `Active GGUF model: ${modelName} — click to open CONFIG`;
+        } else {
+            badge.innerText = "NO MODEL LOADED";
+            badge.classList.remove("active");
+            badge.title = "No GGUF model mounted — click to open CONFIG";
+        }
+    }
+
+    function updateTelemetryPill(meta) {
+        const tPill = el("telemetry-pill");
+        if (!tPill) return;
+        if (!meta) {
+            tPill.innerText = lastLoadedVramGb > 0 ? `0.0 tok/s · VRAM ${lastLoadedVramGb} GB` : "0.0 tok/s";
+            tPill.style.borderColor = "";
+            tPill.style.color = "";
+            tPill.title = "Live prefill, decode speed, context window, and VRAM usage";
+            return;
+        }
+        lastTelemetry = meta;
+        const bits = [];
+        if (typeof meta.prefill_sec === "number" && meta.prefill_sec > 0) bits.push(`prefill ${meta.prefill_sec}s`);
+        if (typeof meta.tok_per_sec === "number" && meta.tok_per_sec > 0) bits.push(`${meta.tok_per_sec} tok/s`);
+        let ctxPct = 0;
+        if (typeof meta.ctx_pct === "number" && meta.n_ctx) {
+            ctxPct = meta.ctx_pct;
+            bits.push(`ctx ${ctxPct}%`);
+        } else if (meta.prompt_tokens_est && meta.n_ctx) {
+            ctxPct = Math.min(100, Math.round((meta.prompt_tokens_est / meta.n_ctx) * 100));
+            bits.push(`ctx ${ctxPct}%`);
+        }
+        const vramGb = (typeof meta.vram_gb === "number" && meta.vram_gb > 0) ? meta.vram_gb : lastLoadedVramGb;
+        if (vramGb > 0) bits.push(`VRAM ${vramGb} GB`);
+        tPill.innerText = bits.length ? bits.join(" · ") : "0.0 tok/s";
+        if (ctxPct >= 85) {
+            tPill.style.borderColor = "var(--warn)";
+            tPill.style.color = "var(--warn)";
+            tPill.title = "Context window is nearing limit; click SAVE & CLEAR or NEW CHAT for a fresh window.";
+        } else {
+            tPill.style.borderColor = "";
+            tPill.style.color = "";
+            tPill.title = "Live prefill, decode speed, context window, and VRAM usage";
+        }
+    }
+
     function readSettings() {
         return {
             model: el("model-select").value || (lastSettings && lastSettings.model) || "",
@@ -507,6 +1258,8 @@
             tts_voice: el("tts-voice").value || "silas",
             flash_attn: el("flash-attn").checked,
             show_reasoning: el("show-reasoning").checked,
+            ui_theme: el("ui-theme-select")?.value || (lastSettings && lastSettings.ui_theme) || "ghost-cyan",
+            ui_icon_style: el("ui-icon-style-select")?.value || (lastSettings && lastSettings.ui_icon_style) || "custom",
             temperature: Number(el("temp-slider").value),
             top_p: Number(el("top-slider").value),
             min_p: Number(el("min-p").value),
@@ -529,7 +1282,13 @@
         el("system-prompt").value = s.system_prompt || "";
         el("chat-format").value = s.chat_format || "auto";
         el("flash-attn").checked = s.flash_attn !== false;
-        el("show-reasoning").checked = s.show_reasoning === true;
+        syncShowReasoning(s.show_reasoning === true);
+        if (s.tts_voice) syncVoiceSelect(s.tts_voice);
+        const theme = VALID_UI_THEMES.has(s.ui_theme) ? s.ui_theme : "ghost-cyan";
+        const iconStyle = VALID_ICON_STYLES.has(s.ui_icon_style) ? s.ui_icon_style : "custom";
+        if (el("ui-theme-select")) el("ui-theme-select").value = theme;
+        if (el("ui-icon-style-select")) el("ui-icon-style-select").value = iconStyle;
+        applyThemeAndIcons(theme, iconStyle, true);
         setSlider("temp-slider", "temp-val", s.temperature ?? 0.7);
         setSlider("top-slider", "top-val", s.top_p ?? 0.95);
         setSlider("min-p", "min-p-val", s.min_p ?? 0.05);
@@ -559,22 +1318,26 @@
         const settings = readSettings();
         await api("/settings", jsonPost(settings));
         lastSettings = settings;
+        applyThemeAndIcons(settings.ui_theme, settings.ui_icon_style, true);
         return settings;
     }
 
     async function fetchVoices() {
         try {
             const data = await api("/tts/voices");
-            const select = el("tts-voice");
-            const current = (lastSettings && lastSettings.tts_voice) || select.value || "silas";
-            select.innerHTML = "";
-            data.voices.forEach(v => {
-                const opt = document.createElement("option");
-                opt.value = v.id;
-                opt.innerText = v.label;
-                select.appendChild(opt);
-            });
-            if (data.voices.some(v => v.id === current)) select.value = current;
+            const current = (lastSettings && lastSettings.tts_voice) || el("tts-voice").value || "silas";
+            for (const selectId of ["tts-voice", "app-tts-voice"]) {
+                const select = el(selectId);
+                if (!select) continue;
+                select.innerHTML = "";
+                data.voices.forEach(v => {
+                    const opt = document.createElement("option");
+                    opt.value = v.id;
+                    opt.innerText = v.label;
+                    select.appendChild(opt);
+                });
+                if (data.voices.some(v => v.id === current)) select.value = current;
+            }
         } catch (e) { /* keep defaults */ }
     }
 
@@ -659,7 +1422,10 @@
             }));
             currentModel = model;
             lastSettings = settings;
-            setStatus(`ONLINE: ${model}`, "var(--aqua)");
+            lastLoadedVramGb = Number(loaded.vram_gb || 0);
+            updateModelBadge(model);
+            updateTelemetryPill(lastTelemetry);
+            setStatus("ONLINE", "var(--aqua)");
             const plan = loaded.preflight;
             const offload = plan.n_gpu_layers === 0 ? "CPU-only" : `${plan.n_gpu_layers}/${plan.total_layers} GPU layers`;
             el("fit-report").innerText = `${plan.architecture} · ${plan.quantization} · ${offload}\nKV cache: ${plan.kv_cache_type} · Flash Attn: ${plan.flash_attn ? "ON" : "OFF"}\n${plan.warnings.join("\n")}`.trim();
@@ -679,6 +1445,10 @@
         try {
             await api("/unload", {method: "POST"});
             currentModel = "";
+            lastLoadedVramGb = 0;
+            lastTelemetry = null;
+            updateModelBadge("");
+            updateTelemetryPill(null);
             setChatEnabled(false);
             setStatus("MODEL UNLOADED");
             setMessage("Conversation remains on screen. Mount another model to continue.");
@@ -750,7 +1520,7 @@
             empty.className = "empty-state";
             empty.innerHTML = `
                 <img src="/assets/ghost_logo_portrait.png" alt="GHoSt Terminal">
-                <p>GPU Hosted Static Terminal.<br>Open <b>[ CONFIG ]</b>, pick a GGUF model, and hit <b>MOUNT</b> to start chatting &mdash; fully local, fully offline.</p>
+                <p>GPU Hosted Static Terminal.<br>Open <b>CONFIG</b> in the sidebar, pick a GGUF model, and hit <b>MOUNT</b> to start chatting &mdash; fully local, fully offline.</p>
             `;
             container.appendChild(empty);
             return;
@@ -936,7 +1706,6 @@
             }
             const wavBlob = await res.blob();
             if (controller.signal.aborted) return;
-            // Audio is played by the host process; reset the button when it should be done.
             const durationMs = Math.max(1200, Math.round((wavBlob.size / 44100) * 1000));
             setTimeout(() => { if (activeVoiceBtn === buttonEl) resetActiveVoiceButton(); }, durationMs);
         } catch (e) {
@@ -1079,6 +1848,7 @@
             catch (e) { throw new Error("The server returned an invalid streaming response."); }
             if (chunk.error) throw new Error(chunk.error.message || "Generation error");
             if (chunk.ghost_aborted) sawAbortMarker = true;
+            if (chunk.ghost_meta) updateTelemetryPill(chunk.ghost_meta);
             const delta = chunk.choices && chunk.choices[0] && chunk.choices[0].delta;
             if (!delta) return;
             if (typeof delta.reasoning_content === "string" && delta.reasoning_content) {
@@ -1147,6 +1917,7 @@
         editingIndex = null;
         el("send-button").disabled = true;
         el("new-chat-button").disabled = true;
+        if (el("save-clear-button")) el("save-clear-button").disabled = true;
     }
 
     function endGeneration() {
@@ -1156,6 +1927,7 @@
         activeStreamController = null;
         el("send-button").disabled = !currentModel;
         el("new-chat-button").disabled = false;
+        if (el("save-clear-button")) el("save-clear-button").disabled = false;
     }
 
     async function redoMessage(idx) {
@@ -1227,6 +1999,7 @@
     }
 
     async function startNewChat() {
+        closeMobileNav();
         if (isGenerating) return;
         if (conversation.length && !window.confirm("Clear this conversation and reset the model context? The model will stay loaded.")) return;
         const button = el("new-chat-button");
@@ -1235,6 +2008,8 @@
             if (currentModel) await api("/reset", {method: "POST"});
             conversation.length = 0;
             editingIndex = null;
+            lastTelemetry = null;
+            updateTelemetryPill(null);
             el("user-input").value = "";
             renderConversation(false);
         } catch (error) {
@@ -1244,10 +2019,56 @@
         }
     }
 
+    async function saveAndClearChat() {
+        closeMobileNav();
+        if (isGenerating) return;
+        if (!conversation.length) {
+            await startNewChat();
+            return;
+        }
+        const button = el("save-clear-button");
+        if (button) button.disabled = true;
+        try {
+            const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+            const lines = [
+                `# GHoSt Terminal Transcript (${stamp})`,
+                currentModel ? `Model: ${currentModel}` : "Model: none",
+                "",
+            ];
+            for (const msg of conversation) {
+                const roleLabel = msg.role === "user" ? "USER" : "ASSISTANT";
+                const text = msg.role === "assistant" ? stripThinkBlocks(msg.content) : msg.content;
+                lines.push(`**${roleLabel}:** ${text}`, "");
+            }
+            const blob = new Blob([lines.join("\n")], {type: "text/markdown;charset=utf-8"});
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = `ghost-terminal-chat-${stamp}.md`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+            if (currentModel) await api("/reset", {method: "POST"});
+            conversation.length = 0;
+            editingIndex = null;
+            lastTelemetry = null;
+            updateTelemetryPill(null);
+            el("user-input").value = "";
+            renderConversation(false);
+        } catch (error) {
+            alert(error.message);
+        } finally {
+            if (button) button.disabled = false;
+        }
+    }
+
     // ------------------------------------------------------------------
-    // Settings modal / startup
+    // Modals & Startup
     // ------------------------------------------------------------------
     function openSettings() {
+        closeMobileNav();
         setMessage("Settings are stored beside this app. Nothing leaves your machine.");
         el("settings-modal").style.display = "flex";
         fetchModels();
@@ -1267,6 +2088,124 @@
         }
     }
 
+    function openAppSettingsModal() {
+        closeMobileNav();
+        const theme = (lastSettings && VALID_UI_THEMES.has(lastSettings.ui_theme))
+            ? lastSettings.ui_theme
+            : (document.documentElement.dataset.theme || "ghost-cyan");
+        const iconStyle = (lastSettings && VALID_ICON_STYLES.has(lastSettings.ui_icon_style))
+            ? lastSettings.ui_icon_style
+            : "custom";
+        if (el("ui-theme-select")) el("ui-theme-select").value = theme;
+        if (el("ui-icon-style-select")) el("ui-icon-style-select").value = iconStyle;
+        if (el("app-tts-voice") && el("tts-voice")) el("app-tts-voice").value = el("tts-voice").value;
+        if (el("app-show-reasoning") && el("show-reasoning")) el("app-show-reasoning").checked = el("show-reasoning").checked;
+        if (el("app-settings-message")) el("app-settings-message").innerText = "Changes save locally beside GHoSt Terminal.";
+        fetchVoices();
+        el("app-settings-modal").style.display = "flex";
+    }
+
+    function closeAppSettingsModal(revertPreview = false) {
+        if (revertPreview && lastSettings) {
+            applyThemeAndIcons(lastSettings.ui_theme, lastSettings.ui_icon_style, false);
+            if (el("ui-theme-select")) el("ui-theme-select").value = lastSettings.ui_theme || "ghost-cyan";
+            if (el("ui-icon-style-select")) el("ui-icon-style-select").value = lastSettings.ui_icon_style || "custom";
+        }
+        el("app-settings-modal").style.display = "none";
+    }
+
+    async function saveAppSettingsAndClose() {
+        try {
+            await persistSettings();
+            closeAppSettingsModal(false);
+        } catch (e) {
+            if (el("app-settings-message")) el("app-settings-message").innerText = e.message;
+        }
+    }
+
+    async function copyInfoPath(label, value) {
+        const msgEl = el("info-modal-message");
+        try {
+            await copyTextToClipboard(value);
+            if (msgEl) msgEl.innerText = `Copied ${label}.`;
+        } catch (e) {
+            if (msgEl) msgEl.innerText = `Could not copy ${label}.`;
+        }
+    }
+
+    async function openInfoModal() {
+        closeMobileNav();
+        const modal = el("info-modal");
+        const gridEl = el("info-summary-grid");
+        const pathsEl = el("info-paths-list");
+        const msgEl = el("info-modal-message");
+        if (msgEl) msgEl.innerText = "";
+        if (modal) modal.style.display = "flex";
+        try {
+            const info = await api("/info");
+            const gpus = (info.gpu_devices && info.gpu_devices.length)
+                ? info.gpu_devices.map(g => `${g.name} (${g.free_gib}/${g.total_gib} GiB free)`).join("; ")
+                : "No dedicated GPU detected (CPU fallback)";
+            const loaded = info.resident_model
+                ? `${info.resident_model} (ctx ${info.n_ctx || "?"}, GPU layers ${info.gpu_layers ?? "?"}, VRAM ${info.vram_gb ?? 0} GB)`
+                : "No model mounted";
+            if (gridEl) {
+                gridEl.innerHTML = [
+                    `<div><strong>Version:</strong> GHoSt Terminal v${escapeHtml(info.version)} &middot; <strong>Build:</strong> ${info.is_frozen ? "Standalone Executable" : "Python Source"}</div>`,
+                    `<div><strong>System:</strong> ${escapeHtml(info.platform)} &middot; Python ${escapeHtml(info.python_version)}</div>`,
+                    `<div><strong>Compute Backend:</strong> ${escapeHtml(info.backend)} &middot; CPU Threads: ${escapeHtml(info.physical_cores)}</div>`,
+                    `<div><strong>GPU(s):</strong> ${escapeHtml(gpus)}</div>`,
+                    `<div><strong>Loaded Model:</strong> ${escapeHtml(loaded)}</div>`
+                ].join("");
+            }
+            if (pathsEl) {
+                pathsEl.innerHTML = "";
+                const pathLabels = [
+                    ["App Directory", info.paths?.app_dir],
+                    ["GGUF Models", info.paths?.model_dir],
+                    ["Sidebar Icons", info.paths?.icons_dir],
+                    ["Piper Voices", info.paths?.piper_dir],
+                    ["Settings JSON", info.paths?.settings_path],
+                    ["Runtime Log", info.paths?.log_path]
+                ];
+                pathLabels.forEach(([label, val]) => {
+                    if (!val) return;
+                    const row = document.createElement("div");
+                    row.className = "path-row";
+                    const lbl = document.createElement("strong");
+                    lbl.innerText = label;
+                    const code = document.createElement("code");
+                    code.innerText = val;
+                    const btn = document.createElement("button");
+                    btn.type = "button";
+                    btn.className = "secondary";
+                    btn.style.padding = "4px 9px";
+                    btn.style.fontSize = "11px";
+                    btn.innerText = "COPY";
+                    btn.onclick = () => copyInfoPath(label, val);
+                    row.appendChild(lbl);
+                    row.appendChild(code);
+                    row.appendChild(btn);
+                    pathsEl.appendChild(row);
+                });
+            }
+        } catch (e) {
+            if (gridEl) gridEl.innerText = `Could not load system info: ${e.message}`;
+        }
+    }
+
+    function closeInfoModal() {
+        el("info-modal").style.display = "none";
+    }
+
+    document.addEventListener("keydown", event => {
+        if (event.key !== "Escape") return;
+        if (el("app-settings-modal").style.display === "flex") closeAppSettingsModal(true);
+        else if (el("info-modal").style.display === "flex") closeInfoModal();
+        else if (el("settings-modal").style.display === "flex") closeSettings();
+        else closeMobileNav();
+    });
+
     async function initialize() {
         setChatEnabled(false);
         renderConversation(false);
@@ -1281,8 +2220,11 @@
         try {
             const status = await api("/status");
             currentModel = status.resident_model || "";
+            lastLoadedVramGb = Number(status.vram_gb || 0);
+            updateModelBadge(currentModel);
+            updateTelemetryPill(null);
             if (currentModel) {
-                setStatus(`ONLINE: ${currentModel}`, "var(--aqua)");
+                setStatus("ONLINE", "var(--aqua)");
                 setChatEnabled(true);
                 setMessage(`Loaded with ${status.n_gpu_layers}-layer GPU offload, ${status.n_ctx} context, ${status.chat_format || "auto"} template.`);
             } else {

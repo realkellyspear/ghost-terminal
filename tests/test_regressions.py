@@ -2,6 +2,7 @@
 import ast
 import asyncio
 import io
+import json
 import logging
 import os
 import re
@@ -329,6 +330,152 @@ class RegressionTests(unittest.TestCase):
         html = (Path(__file__).resolve().parents[1] / "ghost_terminal.html").read_text(encoding="utf-8")
         self.assertIn('id="context-size" min="512" max="262144" step="1"', html)
         self.assertIn("function extractApiError(data, status)", html)
+
+    def test_sidebar_icons_folder_contains_valid_png_placeholders(self):
+        icons_dir = Path(__file__).resolve().parents[1] / "assets" / "icons"
+        expected = [
+            "ghost_toggle.png",
+            "nav_new_chat.png",
+            "nav_save_clear.png",
+            "nav_config.png",
+            "nav_settings.png",
+            "nav_info.png",
+        ]
+        for filename in expected:
+            with self.subTest(filename=filename):
+                icon_path = icons_dir / filename
+                self.assertTrue(icon_path.is_file(), f"Missing icon: {icon_path}")
+                data = icon_path.read_bytes()
+                self.assertTrue(data.startswith(b"\x89PNG\r\n\x1a\n"))
+                self.assertGreater(len(data), 100)
+
+    def test_loader_settings_validates_all_five_themes_and_icon_styles(self):
+        constants = load_server_constants(
+            "DEFAULT_N_CTX", "MIN_N_CTX", "MAX_N_CTX", "MAX_UI_MAX_TOKENS", "DEFAULT_SETTINGS"
+        )
+        ns = load_server_parts("ChatFormat", "LoaderSettings", extra=constants)
+        LoaderSettings = ns["LoaderSettings"]
+
+        default_cfg = LoaderSettings()
+        self.assertEqual(default_cfg.ui_theme, "ghost-cyan")
+        self.assertEqual(default_cfg.ui_icon_style, "custom")
+
+        for theme in ("ghost-cyan", "paper-light", "phosphor-amber", "blood-moon", "stealth-mono"):
+            for style in ("custom", "auto", "minimal"):
+                cfg = LoaderSettings(ui_theme=theme, ui_icon_style=style)
+                self.assertEqual(cfg.ui_theme, theme)
+                self.assertEqual(cfg.ui_icon_style, style)
+
+        with self.assertRaises(ValidationError):
+            LoaderSettings(ui_theme="invalid-theme")
+
+    def test_stream_generator_emits_telemetry_meta_chunk(self):
+        chunks_in = [
+            {"choices": [{"delta": {"content": "Hello"}}]},
+            {"choices": [{"delta": {"content": " world"}, "finish_reason": "stop"}]},
+        ]
+        state = types.SimpleNamespace(
+            llm=types.SimpleNamespace(create_chat_completion=lambda **kwargs: iter(chunks_in)),
+            abort_requested=False,
+            loaded_context_size=8192,
+            loaded_vram_bytes=4 * 1024 ** 3,
+            loaded_gpu_layers=32,
+            end_generation=lambda generation_id: None,
+        )
+        ns = load_server_parts("_ThinkGate", "_sse", "_stream_generator", extra={
+            "STATE": state,
+            "ChatRequest": object,
+            "time": time,
+            "json": json,
+            "log": logging.getLogger("tests"),
+            "_chat_completion_args": lambda req, messages: {},
+        })
+        req = types.SimpleNamespace(model="test.gguf")
+        emitted = list(ns["_stream_generator"](req, [{"role": "user", "content": "hi"}], 1, False))
+        meta_events = [
+            json.loads(item[6:].strip())
+            for item in emitted
+            if item.startswith("data: {") and '"ghost_meta"' in item
+        ]
+        self.assertEqual(len(meta_events), 1)
+        meta = meta_events[0]["ghost_meta"]
+        self.assertIn("prefill_sec", meta)
+        self.assertIn("tok_per_sec", meta)
+        self.assertEqual(meta["n_ctx"], 8192)
+        self.assertGreaterEqual(meta["ctx_pct"], 0)
+        self.assertEqual(meta["vram_gb"], 4.0)
+
+    def test_ui_has_sidebar_five_themes_telemetry_and_no_pcp_features(self):
+        html = (Path(__file__).resolve().parents[1] / "ghost_terminal.html").read_text(encoding="utf-8")
+
+        # Original GHoSt Cyan palette preserved
+        for token in ("--bg: #060c12;", "--cyan: #22e8f2;", "--aqua: #14f0c4;", "--panel: #0d1822;"):
+            self.assertIn(token, html)
+
+        # Sidebar structure, icons, themes, telemetry, and preserved controls
+        for required in (
+            'id="side-rail"',
+            'id="rail-toggle-btn"',
+            'class="rail-bottom"',
+            'id="new-chat-button"',
+            'id="save-clear-button"',
+            'id="nav-config-button"',
+            'id="nav-app-settings-button"',
+            'id="nav-info-button"',
+            "/assets/icons/ghost_toggle.png",
+            "/assets/icons/nav_new_chat.png",
+            "/assets/icons/nav_save_clear.png",
+            "/assets/icons/nav_config.png",
+            "/assets/icons/nav_settings.png",
+            "/assets/icons/nav_info.png",
+            'html[data-theme="ghost-cyan"]',
+            'html[data-theme="paper-light"]',
+            'html[data-theme="phosphor-amber"]',
+            'html[data-theme="blood-moon"]',
+            'html[data-theme="stealth-mono"]',
+            'id="ui-theme-select"',
+            'id="model-badge"',
+            'id="telemetry-pill"',
+            'id="flash-attn"',
+            'id="temp-slider"',
+            'id="tts-voice"',
+            "function readAloud(",
+        ):
+            self.assertIn(required, html)
+
+        # Hard boundaries: zero PCP features ported
+        for forbidden in (
+            "nav_personas",
+            "nav_profile",
+            "nav_memories",
+            "nav_archive",
+            "nav_phone_tunnel",
+            "openPersonaModal",
+            "openMemoriesModal",
+            "openArchiveModal",
+            "openRemoteModal",
+        ):
+            self.assertNotIn(forbidden, html)
+
+    def test_release_staging_preserves_nested_icon_assets(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "repo"
+            stage = Path(directory) / "stage"
+            (root / "assets" / "icons").mkdir(parents=True)
+            (root / "backends" / "cuda").mkdir(parents=True)
+            (root / "ghost_models").mkdir(parents=True)
+            (root / "piper_models").mkdir(parents=True)
+            (root / "GHoSt-Terminal.exe").write_bytes(b"exe")
+            (root / "assets" / "ghost_icon.ico").write_bytes(b"ico")
+            (root / "assets" / "icons" / "ghost_toggle.png").write_bytes(b"png")
+            (root / "backends" / "cuda" / "ggml-cuda.dll").write_bytes(b"dll")
+            (root / "ghost_models" / "README.md").write_text("models", encoding="utf-8")
+            (root / "piper_models" / "README.md").write_text("voices", encoding="utf-8")
+
+            with mock.patch.object(package_release, "ROOT", root):
+                package_release.stage_clean_release(stage)
+
+            self.assertTrue((stage / "assets" / "icons" / "ghost_toggle.png").is_file())
 
 
 if __name__ == "__main__":
