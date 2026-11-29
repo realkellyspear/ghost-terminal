@@ -27,6 +27,33 @@
 
 ---
 
+## Performance & Benchmarks
+
+Head-to-head comparison measured on an **NVIDIA GeForce RTX 5060 Ti** (`16 GB` VRAM) running `DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic.i1-Q5_K_M.gguf` (`6.19 GiB`) across three deterministic prompts (`temperature=0`, `seed=42`, `max_tokens=256`, `stream=True`, thinking disabled via `show_reasoning=False` / `--jinjathink false`).
+
+**Matched Engine Configuration:** `33 / 33` GPU layers · `F16` KV cache · `8192` context · `512` batch size · Flash Attention `ON` · identical token counts (`207`, `256`, `256`) and output prefixes on both servers.
+
+- **Model Mount / Cold Startup:** `2.68 s` (GHoSt Terminal `POST /v1/load` on an active Python/API process) vs. `35.64 s` (KoboldCpp `v1.125.1` standalone single-EXE cold unpack + startup + model load).
+
+| Prompt (`in` / `out` tokens) | Metric | GHoSt Terminal (`--api-only`) | KoboldCpp `v1.125.1` |
+| :--- | :--- | ---: | ---: |
+| **Short** (`39` / `207`) | **Client TTFT** *(time to first token)* | **0.061 s** | 0.435 s |
+| | **Decode Speed** | **60.0 tok/s** | 50.1 tok/s |
+| | **Total Wall Time** | **3.513 s** | 4.417 s |
+| | **Peak VRAM** *(Total / Delta)* | 7,392 MiB *(+6,521 MiB)* | **7,170 MiB *(+6,304 MiB)*** |
+| **Medium** (`100` / `256`) | **Client TTFT** *(time to first token)* | **0.079 s** | 0.627 s |
+| | **Decode Speed** | **60.1 tok/s** | 50.2 tok/s |
+| | **Total Wall Time** | **4.342 s** | 5.875 s |
+| | **Peak VRAM** *(Total / Delta)* | 7,324 MiB *(+6,453 MiB)* | **7,167 MiB *(+6,301 MiB)*** |
+| **Long** (`1,528` / `256`) | **Client TTFT** *(time to first token)* | **0.543 s** | 0.657 s |
+| | **Decode Speed** | **59.8 tok/s** | 49.7 tok/s |
+| | **Total Wall Time** | **4.823 s** | 5.938 s |
+| | **Peak VRAM** *(Total / Delta)* | 7,302 MiB *(+6,431 MiB)* | **7,171 MiB *(+6,305 MiB)*** |
+
+*(KoboldCpp `v1.125.1` ran via `--skiplauncher --usecublas --contextsize 8192 --gpulayers 33 --quantkv f16 --batchsize 512 --jinjathink false`; decode speeds reflect GHoSt Terminal's `ghost_meta.tok_per_sec` and KoboldCpp's `/api/extra/perf` `last_eval_speed`.)*
+
+---
+
 ## Quick Start
 
 ### Option A: Download the Standalone Windows Release (Recommended)
