@@ -16,7 +16,11 @@
 ## Features
 
 - **Desktop Window & Local Loopback API**: Opens in a native desktop window (pywebview + Microsoft Edge WebView2) backed by a local `llama.cpp` / FastAPI server bound strictly to `127.0.0.1` (auto-selects the first open port starting at `5555`, or override with `GHOST_API_PORT`).
+- **Collapsible Sidebar, 5 UI Themes & Custom Icon Packs**: Collapsible left sidebar with live header telemetry (`prefill`, `tok/s`, `ctx %`, `VRAM`), five switchable themes (**GHoSt Cyan**, **Paper Light**, **Phosphor Amber**, **Blood Moon**, and **Stealth Mono**), and customizable PNG icons in `assets/icons/` (defaults to `auto`, using custom icons on GHoSt Cyan and minimalist monochrome line-art SVGs on other themes).
 - **Hardware-Aware VRAM Preflight (`CHECK FIT`)**: Inspects GGUF tensor and architecture metadata alongside live `nvidia-smi` VRAM availability to pick a safe GPU layer count and KV-cache type (`F16` or `Q8_0`). Supports both standard transformers and hybrid SSM/DeltaNet + attention architectures (such as Qwen3.5 and Qwen3.6).
+- **Vision Models (`mmproj`) & Image Input**: Auto-detects and pairs matching `*mmproj*.gguf` projectors in `ghost_models/` via `MTMDChatHandler` (with manual override or text-only mode in **[ CONFIG ]**), supporting **`[ + IMG ]`**, `Ctrl+V` screenshot paste, and drag-and-drop.
+- **Ephemeral Chat Document Upload (`[ + FILE ]`)**: Extracts text in-memory from `.pdf`, `.html`, `.txt`, `.md`, `.csv`, `.json`, `.log`, YAML/XML, and code files (up to 20 MB, condensed cleanly for long files) and displays collapsible attachment cards in chat without writing to any database.
+- **Opt-In Live Web Search & SSRF-Safe URL Reader**: Strictly `WEB: OFF` by default; toggle on in the composer or **[ SETTINGS ]** for free DuckDuckGo + Wikipedia search, self-hosted SearXNG, Brave, or Tavily, plus clickable source pills and SSRF protection blocking local/private network URLs.
 - **Flash Attention Toggle**: Enabled by default in **[ CONFIG ]** for faster inference and to unlock `Q8_0` KV-cache compression when VRAM is tight (uncheck as a compatibility fallback to keep `F16` KV cache).
 - **Full Sampler Controls**: Temperature, Top P, Top K, Min P, Repetition Penalty, Presence Penalty, Seed, Maximum Response Tokens, Stop Sequences, Context Length, and Chat Template selection (`auto` or manual override).
 - **Clean System Prompt**: Left blank by default so your models behave cleanly out of the box, or enter your own system prompt when needed.
@@ -136,7 +140,7 @@ The builder externalizes the prebuilt DLLs from `llama-cpp-python` and `nvidia-c
 
 ## Privacy
 
-The server binds to `127.0.0.1` only with zero telemetry. Nothing leaves your machine except the one-time download of a selected Piper voice from `rhasspy/piper-voices` on Hugging Face the first time you click the speaker button.
+The server binds to `127.0.0.1` only with zero telemetry. When `WEB: OFF` (the default), nothing leaves your machine except the one-time download of a selected Piper voice from `rhasspy/piper-voices` on Hugging Face the first time you click the speaker button. Enabling live web access is strictly opt-in per toggle, and the SSRF guard blocks local, loopback, and private network URLs.
 
 Browser requests from other origins are rejected. The local API is not authenticated, so other programs running on the same machine can still access it; only run trusted local software while it is active.
 
