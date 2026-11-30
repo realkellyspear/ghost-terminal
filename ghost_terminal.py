@@ -789,46 +789,93 @@ def preflight_model(
         except OSError:
             mmproj_bytes = 0
 
+    def _as_int(val: Any, default: int = 0) -> int:
+        if val is None:
+            return default
+        if isinstance(val, (list, tuple)):
+            vals = [_as_int(item, default) for item in val]
+            return max(vals) if vals else default
+        try:
+            return int(val)
+        except (ValueError, TypeError):
+            return default
+
+    def _as_layer_ints(val: Any, count: int, default: int = 0) -> List[int]:
+        if count <= 0:
+            return []
+        if isinstance(val, (list, tuple)):
+            if len(val) >= count:
+                return [_as_int(val[i], default) for i in range(count)]
+            if len(val) > 0:
+                scalar = _as_int(val, default)
+                return [scalar] * count
+        return [_as_int(val, default)] * count
+
     try:
         reader = GGUFReader(path)
         architecture = str(_gguf_value(reader, "general.architecture") or "unknown")
-        layer_count = int(_gguf_value(reader, f"{architecture}.block_count") or 0)
-        embedding_length = int(_gguf_value(reader, f"{architecture}.embedding_length") or 0)
-        head_count = int(_gguf_value(reader, f"{architecture}.attention.head_count") or 0)
-        kv_head_count = int(_gguf_value(reader, f"{architecture}.attention.head_count_kv") or 0)
-        key_length = int(
-            _gguf_value(reader, f"{architecture}.attention.key_length")
-            or _gguf_value(reader, f"{architecture}.rope.dimension_count")
-            or 0
-        )
-        value_length = int(_gguf_value(reader, f"{architecture}.attention.value_length") or key_length)
+        layer_count = _as_int(_gguf_value(reader, f"{architecture}.block_count"), 0)
+        embedding_length = _as_int(_gguf_value(reader, f"{architecture}.embedding_length"), 0)
+        head_count_raw = _gguf_value(reader, f"{architecture}.attention.head_count")
+        head_count = _as_int(head_count_raw, 0)
+        kv_head_raw = _gguf_value(reader, f"{architecture}.attention.head_count_kv")
+        kv_head_count = _as_int(kv_head_raw, 0)
+        key_len_raw = _gguf_value(reader, f"{architecture}.attention.key_length")
+        if key_len_raw is None:
+            key_len_raw = _gguf_value(reader, f"{architecture}.rope.dimension_count")
+        key_length = _as_int(key_len_raw, 0)
+        val_len_raw = _gguf_value(reader, f"{architecture}.attention.value_length")
+        value_length = _as_int(val_len_raw, key_length) if val_len_raw is not None else key_length
         sliding_window_value = _gguf_value(reader, f"{architecture}.attention.sliding_window")
-        sliding_window = int(sliding_window_value) if sliding_window_value is not None else None
+        sliding_window = _as_int(sliding_window_value, 0) if sliding_window_value is not None else None
         if sliding_window is not None and sliding_window <= 0:
             sliding_window = None
+        swa_pattern_raw = _gguf_value(reader, f"{architecture}.attention.sliding_window_pattern")
+        key_length_swa = _as_int(_gguf_value(reader, f"{architecture}.attention.key_length_swa"), 0)
+        value_length_swa = _as_int(_gguf_value(reader, f"{architecture}.attention.value_length_swa"), key_length_swa)
         raw_model_context = _gguf_value(reader, f"{architecture}.context_length")
-        model_context_length = int(raw_model_context) if raw_model_context is not None else None
+        model_context_length = _as_int(raw_model_context, 0) if raw_model_context is not None else None
         if model_context_length is not None and model_context_length <= 0:
             model_context_length = None
-        conv_kernel = int(_gguf_value(reader, f"{architecture}.ssm.conv_kernel") or 0)
-        ssm_inner_size = int(_gguf_value(reader, f"{architecture}.ssm.inner_size") or 0)
-        ssm_state_size = int(_gguf_value(reader, f"{architecture}.ssm.state_size") or 0)
-        ssm_group_count = int(_gguf_value(reader, f"{architecture}.ssm.group_count") or 0)
+        conv_kernel = _as_int(_gguf_value(reader, f"{architecture}.ssm.conv_kernel"), 0)
+        ssm_inner_size = _as_int(_gguf_value(reader, f"{architecture}.ssm.inner_size"), 0)
+        ssm_state_size = _as_int(_gguf_value(reader, f"{architecture}.ssm.state_size"), 0)
+        ssm_group_count = _as_int(_gguf_value(reader, f"{architecture}.ssm.group_count"), 0)
         file_type = _gguf_value(reader, "general.file_type")
         metadata_parameter_count = _gguf_value(reader, "general.parameter_count")
         tensor_parameter_count = sum(int(tensor.n_elements) for tensor in reader.tensors)
-        parameter_count = int(metadata_parameter_count or tensor_parameter_count)
+        parameter_count = _as_int(metadata_parameter_count, 0) or tensor_parameter_count
         weight_bytes = sum(int(tensor.n_bytes) for tensor in reader.tensors)
     except Exception as exc:
         raise HTTPException(status_code=422, detail=f"Could not read GGUF metadata: {exc}") from exc
 
     if layer_count <= 0:
         raise HTTPException(status_code=422, detail="GGUF does not declare a valid block count.")
+
+    head_count_per_layer = _as_layer_ints(head_count_raw, layer_count, head_count)
+    kv_heads_per_layer = _as_layer_ints(kv_head_raw, layer_count, kv_head_count)
+    key_len_per_layer = _as_layer_ints(key_len_raw, layer_count, key_length)
+    val_len_per_layer = _as_layer_ints(val_len_raw, layer_count, value_length)
+    for idx in range(layer_count):
+        if key_len_per_layer[idx] <= 0:
+            hc = head_count_per_layer[idx] or head_count
+            if hc > 0 and embedding_length % hc == 0:
+                key_len_per_layer[idx] = embedding_length // hc
+        if val_len_per_layer[idx] <= 0:
+            val_len_per_layer[idx] = key_len_per_layer[idx]
+
+    if sliding_window is not None:
+        if isinstance(swa_pattern_raw, (list, tuple)) and len(swa_pattern_raw) == layer_count:
+            swa_flags = [bool(flag) for flag in swa_pattern_raw]
+        else:
+            swa_flags = [True] * layer_count
+    else:
+        swa_flags = [False] * layer_count
+
     if key_length <= 0 and head_count > 0 and embedding_length % head_count == 0:
         key_length = embedding_length // head_count
     if value_length <= 0:
         value_length = key_length
-    kv_metadata_supported = kv_head_count > 0 and key_length > 0 and value_length > 0
 
     try:
         quantization = LlamaFileType(int(file_type)).name if file_type is not None else "unknown"
@@ -874,6 +921,8 @@ def preflight_model(
             non_layer_bytes += int(tensor.n_bytes)
 
     attention_layers = (key_layers & value_layers) - nextn_layers
+    if architecture == "gemma4" and key_layers:
+        attention_layers = key_layers - nextn_layers
     if not attention_layers and architecture in {"qwen2", "qwen3"}:
         attention_layers = set(range(layer_count)) - nextn_layers
     if not attention_layers and architecture == "phi3" and len(fused_qkv_layers) == layer_count:
@@ -890,9 +939,18 @@ def preflight_model(
             ssm_state_bytes = len(ssm_layers) * (r_bytes_per_layer + s_bytes_per_layer)
 
     covered_layers = attention_layers | ssm_layers | nextn_layers
+    if attention_layers:
+        kv_metadata_supported = all(
+            kv_heads_per_layer[idx] > 0
+            and (key_length_swa if swa_flags[idx] and key_length_swa > 0 else key_len_per_layer[idx]) > 0
+            and (value_length_swa if swa_flags[idx] and value_length_swa > 0 else val_len_per_layer[idx]) > 0
+            for idx in attention_layers
+        )
+    else:
+        kv_metadata_supported = kv_head_count > 0 and key_length > 0 and value_length > 0
+
     kv_supported = (
-        sliding_window is None
-        and len(covered_layers) == layer_count
+        len(covered_layers) == layer_count
         and (not attention_layers or kv_metadata_supported)
         and (not (has_ssm_state or ssm_layers) or ssm_supported)
         and (bool(attention_layers) or bool(ssm_layers))
@@ -902,18 +960,25 @@ def preflight_model(
     kv_q8_bytes = 0
     kv_method = "unsupported_cpu_fallback"
     if kv_supported:
-        attn_f16_bytes = (
-            len(attention_layers)
-            * context_size
-            * kv_head_count
-            * (key_length + value_length)
-            * 2  # FP16 uses 2 bytes per K or V element.
-        ) if attention_layers else 0
+        attn_f16_bytes = 0
+        if attention_layers:
+            swa_batch = int(globals().get("N_BATCH", 512))
+            for idx in attention_layers:
+                is_swa = swa_flags[idx] and sliding_window is not None
+                eff_ctx = min(context_size, sliding_window + swa_batch) if is_swa else context_size
+                k_len = key_length_swa if (is_swa and key_length_swa > 0) else key_len_per_layer[idx]
+                v_len = value_length_swa if (is_swa and value_length_swa > 0) else val_len_per_layer[idx]
+                attn_f16_bytes += eff_ctx * kv_heads_per_layer[idx] * (k_len + v_len) * 2
         # Q8_0 stores 32 8-bit values plus a 16-bit scale: 34 bytes per 64 FP16 bytes.
         attn_q8_bytes = (attn_f16_bytes * 34 + 63) // 64
         kv_f16_bytes = attn_f16_bytes + ssm_state_bytes
         kv_q8_bytes = attn_q8_bytes + ssm_state_bytes
-        kv_method = "hybrid_ssm_fp16" if ssm_layers else "dense_gqa_fp16"
+        if sliding_window is not None:
+            kv_method = "hybrid_swa_fp16"
+        elif ssm_layers:
+            kv_method = "hybrid_ssm_fp16"
+        else:
+            kv_method = "dense_gqa_fp16"
     mmproj_reserve_bytes = int(mmproj_bytes * 1.15) if paired_mmproj else 0
     compute_reserve_bytes = int(0.5 * GIB + 0.04 * weight_bytes) + mmproj_reserve_bytes
     devices = _probe_nvidia_gpus()
@@ -950,8 +1015,6 @@ def preflight_model(
         if not kv_supported:
             if not kv_metadata_supported or not (attention_layers or ssm_layers):
                 warnings.append("GGUF attention metadata is incomplete; GPU offload disabled for safety.")
-            elif sliding_window is not None:
-                warnings.append("Sliding-window KV allocation is not modeled; GPU offload disabled for safety.")
             elif (has_ssm_state or ssm_layers) and not ssm_supported:
                 warnings.append("SSM/recurrent metadata is incomplete; GPU offload disabled for safety.")
             else:
@@ -971,7 +1034,12 @@ def preflight_model(
                 kv_cache_bytes = kv_q8_bytes
                 kv_type = int(llama_cpp.GGML_TYPE_Q8_0)
                 kv_cache_type = "Q8_0"
-                kv_method = "hybrid_ssm_q8_0" if ssm_layers else "dense_gqa_q8_0"
+                if sliding_window is not None:
+                    kv_method = "hybrid_swa_q8_0"
+                elif ssm_layers:
+                    kv_method = "hybrid_ssm_q8_0"
+                else:
+                    kv_method = "dense_gqa_q8_0"
                 gpu_layers = q8_layers
                 gpu_weight_bytes = q8_weight_bytes
                 warnings.append("KV cache reduced from FP16 to Q8_0 before reducing GPU layer count.")

@@ -682,6 +682,61 @@ class RegressionTests(unittest.TestCase):
         self.assertIn("class _GHoStMTMDChatHandler(MTMDChatHandler):", src)
         self.assertIn("enable_thinking=False", src)
 
+    def test_preflight_supports_gemma4_per_layer_kv_lists_and_swa(self):
+        class FakeField:
+            def __init__(self, value):
+                self._value = value
+
+            def contents(self):
+                return self._value
+
+        class FakeGemma4Reader:
+            def __init__(self, _path):
+                self.fields = {
+                    "general.architecture": FakeField("gemma4"),
+                    "general.file_type": FakeField(15),
+                    "gemma4.block_count": FakeField(6),
+                    "gemma4.embedding_length": FakeField(3840),
+                    "gemma4.context_length": FakeField(262144),
+                    "gemma4.attention.head_count": FakeField(16),
+                    "gemma4.attention.head_count_kv": FakeField([8, 8, 1, 8, 8, 1]),
+                    "gemma4.attention.key_length": FakeField(512),
+                    "gemma4.attention.value_length": FakeField(512),
+                    "gemma4.attention.key_length_swa": FakeField(256),
+                    "gemma4.attention.value_length_swa": FakeField(256),
+                    "gemma4.attention.sliding_window": FakeField(1024),
+                    "gemma4.attention.sliding_window_pattern": FakeField([True, True, False, True, True, False]),
+                }
+                self.tensors = []
+                for idx in range(6):
+                    self.tensors.append(types.SimpleNamespace(name=f"blk.{idx}.attn_k.weight", n_bytes=200 * 1024 ** 2, n_elements=100))
+                    if idx not in (2, 5):  # Gemma 4 global attention layers tie V to K (no attn_v.weight)
+                        self.tensors.append(types.SimpleNamespace(name=f"blk.{idx}.attn_v.weight", n_bytes=200 * 1024 ** 2, n_elements=100))
+
+        with tempfile.TemporaryDirectory() as directory:
+            model_dir = Path(directory)
+            (model_dir / "gemma4.gguf").write_bytes(b"GGUF")
+            ns = load_server_parts("_gguf_value", "preflight_model", extra={
+                "MODEL_DIR": model_dir,
+                "GGUFReader": FakeGemma4Reader,
+                "LlamaFileType": lambda x: types.SimpleNamespace(name="MOSTLY_Q4_K_M"),
+                "llama_cpp": types.SimpleNamespace(GGML_TYPE_F16=1, GGML_TYPE_Q8_0=8),
+                "BACKEND_NAME": "cuda",
+                "N_BATCH": 512,
+                "GIB": 1024 ** 3,
+                "GPU_MAX_UTILIZATION": 0.95,
+                "GPU_SAFETY_RESERVE_BYTES": 768 * 1024 ** 2,
+                "_probe_nvidia_gpus": lambda: [{"name": "RTX Test", "total_bytes": 16 * 1024 ** 3, "free_bytes": 14 * 1024 ** 3}],
+                "HTTPException": HTTPError,
+            })
+
+            plan = ns["preflight_model"]("gemma4.gguf", 32800, flash_attn=True)
+            self.assertEqual(plan["architecture"], "gemma4")
+            self.assertEqual(plan["n_gpu_layers"], 6)
+            self.assertTrue(plan["kv_method"].startswith("hybrid_swa_"))
+            naive_uniform_bytes = 6 * 32800 * 8 * (512 + 512) * 2
+            self.assertLess(plan["kv_cache_estimate_bytes"], naive_uniform_bytes // 4)
+
 
 if __name__ == "__main__":
     unittest.main()
