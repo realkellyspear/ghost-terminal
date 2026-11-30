@@ -468,11 +468,15 @@ class RegressionTests(unittest.TestCase):
             "_VISION_MODEL_RE",
             "_MMPROJ_IGNORE_TOKENS",
             "_QUANT_SUFFIX_RE",
+            "_MODEL_FAMILY_RE",
+            "_PARAM_SIZE_RE",
             "_SAFE_DATA_IMAGE_URL_RE",
             "_MAX_IMAGE_DATA_URL_CHARS",
             "_MAX_IMAGES_PER_MESSAGE",
             "_is_mmproj_filename",
             "_looks_like_vision_model",
+            "_extract_model_families",
+            "_extract_param_sizes",
             "_family_tokens",
             "scan_mmproj_files",
             "_find_paired_mmproj",
@@ -488,11 +492,21 @@ class RegressionTests(unittest.TestCase):
             model_dir = Path(directory)
             (model_dir / "Qwen3-VL-8B-Instruct-Q5_K_M.gguf").write_bytes(b"model")
             (model_dir / "mmproj-Qwen3-VL-8B-Instruct-f16.gguf").write_bytes(b"mmproj")
+            (model_dir / "DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic.i1-Q5_K_M.gguf").write_bytes(b"model")
+            (model_dir / "DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic.mmproj-Q8_0.gguf").write_bytes(b"mmproj")
+            (model_dir / "Gemma4-12B-QAT-Uncensored-HuahuaCS-Balanced-Q4_K_M.gguf").write_bytes(b"model")
+            (model_dir / "Qwen3-14B-Q5_K_M.gguf").write_bytes(b"model")
             ns["MODEL_DIR"] = model_dir
             self.assertEqual(
                 ns["_find_paired_mmproj"]("Qwen3-VL-8B-Instruct-Q5_K_M.gguf", "auto"),
                 "mmproj-Qwen3-VL-8B-Instruct-f16.gguf",
             )
+            self.assertEqual(
+                ns["_find_paired_mmproj"]("DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic.i1-Q5_K_M.gguf", "auto"),
+                "DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic.mmproj-Q8_0.gguf",
+            )
+            self.assertIsNone(ns["_find_paired_mmproj"]("Gemma4-12B-QAT-Uncensored-HuahuaCS-Balanced-Q4_K_M.gguf", "auto"))
+            self.assertIsNone(ns["_find_paired_mmproj"]("Qwen3-14B-Q5_K_M.gguf", "auto"))
             self.assertIsNone(ns["_find_paired_mmproj"]("Qwen3-VL-8B-Instruct-Q5_K_M.gguf", "none"))
 
         safe_img = "data:image/png;base64,iVBORw0KGgo="
@@ -600,7 +614,14 @@ class RegressionTests(unittest.TestCase):
         self.assertEqual(urls, ["https://example.com/a", "https://example.org/b"])
         self.assertFalse(terminal_web.has_external_web_intent("hey, good morning!"))
         self.assertTrue(terminal_web.has_external_web_intent("search for llama.cpp release notes"))
+        self.assertTrue(terminal_web.has_external_web_intent("tell me about Gemma 4 release"))
         self.assertIn("Live web snippets", terminal_web.build_web_grounding_note(cite_sources=True))
+
+        with mock.patch.object(terminal_web, "_search_ddg", return_value=[]), \
+             mock.patch.object(terminal_web, "_search_wikipedia", return_value=[{"title": "Python", "url": "https://en.wikipedia.org/wiki/Python", "snippet": "ok"}]) as wiki_mock:
+            hits = terminal_web.search_web("one two three four five six seven eight nine", provider="auto")
+            self.assertEqual(len(hits), 1)
+            wiki_mock.assert_called_once()
 
     def test_document_extraction_and_condensing(self):
         ns = load_server_parts(

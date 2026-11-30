@@ -34,7 +34,8 @@ _EXTERNAL_WEB_CUE_RE = re.compile(
     r"(?:\b(?:search(?:\s+for|\s+the\s+web|\s+online)?|look\s+up|google\b|find\s+out|"
     r"check\s+online|on\s+the\s+internet|latest|news|weather|forecast|stock\s+price|"
     r"price\s+of|score\s+of|standings|schedule|release\s+date|version\s+history|"
-    r"what(?:'s|\s+is)\s+new|right\s+now|today(?:'s)?|this\s+week|current\s+|"
+    r"what(?:'s|\s+is)\s+new|what\s+happened|tell\s+me\s+about|update\s+on|reviews?\s+of|specs?\s+of|"
+    r"right\s+now|today(?:'s)?|this\s+week|current\s+|"
     r"who\s+is|who\s+won|when\s+did|when\s+was|where\s+is|how\s+many|how\s+tall|"
     r"population\s+of|definition\s+of|wikipedia)\b)",
     re.IGNORECASE,
@@ -474,9 +475,8 @@ def search_web(
     if results:
         return results
     words = clean_query.split()
-    if len(words) > 7:
-        return []
-    return _search_wikipedia(clean_query, limit=min(3, max_results))
+    wiki_query = " ".join(words[:7]) if len(words) > 7 else clean_query
+    return _search_wikipedia(wiki_query, limit=min(3, max_results))
 
 
 def build_web_grounding_note(cite_sources: bool = True) -> str:
@@ -562,6 +562,11 @@ def gather_web_context(
                 for item in search_results:
                     if item.get("url"):
                         sources.append({"title": item["title"], "url": item["url"]})
+                if not search_results and not warnings:
+                    warnings.append(
+                        f"Web search returned no results for '{query}' "
+                        "(free search providers may be rate-limiting; try a shorter query, paste a URL, or configure Brave/Tavily/SearXNG in SETTINGS)."
+                    )
             except Exception as exc:
                 warnings.append(f"Web search warning: {exc}")
 

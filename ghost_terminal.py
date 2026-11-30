@@ -587,9 +587,20 @@ _MMPROJ_IGNORE_TOKENS = {
     "mmproj", "model", "gguf", "f16", "fp16", "bf16", "f32", "fp32",
     "q8", "q8_0", "q4", "q4_k_m", "q4_k_s", "q5_k_m", "q6_k",
     "instruct", "chat", "it",
+    "uncensored", "uncnr", "abliterated", "heretic", "balanced", "qat",
+    "i1", "neo", "max", "pro", "preview", "beta", "alpha", "release",
+    "vl", "vision", "multimodal",
 }
 _QUANT_SUFFIX_RE = re.compile(
     r"(?:[-_.](?:i?q\d(?:_[a-z0-9_]+)?|[bf]?f(?:p)?(?:16|32)))(?:\.gguf)?$",
+    re.IGNORECASE,
+)
+_MODEL_FAMILY_RE = re.compile(
+    r"(llama|qwen|gemma|mistral|pixtral|llava|minicpm|internvl|phi|deepseek|smolvlm|moondream)",
+    re.IGNORECASE,
+)
+_PARAM_SIZE_RE = re.compile(
+    r"(?:^|[^a-z0-9])(\d+(?:\.\d+)?b)(?:$|[^a-z0-9])",
     re.IGNORECASE,
 )
 
@@ -600,6 +611,14 @@ def _is_mmproj_filename(filename: str) -> bool:
 
 def _looks_like_vision_model(filename: str) -> bool:
     return bool(_VISION_MODEL_RE.search(str(filename or "")))
+
+
+def _extract_model_families(filename: str) -> set[str]:
+    return {m.group(1).lower() for m in _MODEL_FAMILY_RE.finditer(str(filename or ""))}
+
+
+def _extract_param_sizes(filename: str) -> set[str]:
+    return {m.group(1).lower() for m in _PARAM_SIZE_RE.finditer(str(filename or ""))}
 
 
 def _family_tokens(filename: str) -> set[str]:
@@ -661,11 +680,20 @@ def _find_paired_mmproj(
         return None
 
     model_tokens = _family_tokens(model_filename)
+    model_fams = _extract_model_families(model_filename)
+    model_sizes = _extract_param_sizes(model_filename)
     is_vision = _looks_like_vision_model(model_filename)
     best_name: Optional[str] = None
     best_score = 0
 
     for cand in mmproj_files:
+        cand_fams = _extract_model_families(cand)
+        if model_fams and cand_fams and not (model_fams & cand_fams):
+            continue
+        cand_sizes = _extract_param_sizes(cand)
+        if model_sizes and cand_sizes and not (model_sizes & cand_sizes):
+            continue
+
         cand_tokens = _family_tokens(cand)
         shared = model_tokens & cand_tokens
         if not shared:
@@ -674,7 +702,7 @@ def _find_paired_mmproj(
         score = len(shared) * 10 + (8 if distinctive else 0)
         if is_vision and _looks_like_vision_model(cand) and distinctive:
             score += 10
-        if len(shared) >= 2 or (is_vision and distinctive):
+        if len(shared) >= 2 or (is_vision and distinctive and bool(model_fams & cand_fams)):
             if score > best_score:
                 best_score = score
                 best_name = cand
@@ -1279,6 +1307,21 @@ def load_model(
             if chat_handler is not None:
                 llama_kwargs["chat_handler"] = chat_handler
             STATE.llm = Llama(**llama_kwargs)
+            if chat_handler is not None and STATE.llm is not None:
+                try:
+                    chat_handler._init_mtmd_context(STATE.llm)
+                except Exception as mm_init_exc:
+                    warn_msg = (
+                        f"Vision projector '{paired_mmproj}' is incompatible with '{filename}' "
+                        f"and was disabled (loaded in text-only mode): {mm_init_exc}"
+                    )
+                    log.warning(warn_msg)
+                    preflight.setdefault("warnings", []).append(warn_msg)
+                    STATE.llm.chat_handler = None
+                    chat_handler = None
+                    paired_mmproj = None
+                    preflight["mmproj_model"] = None
+                    preflight["vision_capable"] = False
         except Exception as exc:
             log.error(f"Load failed: {exc}")
             log.error(traceback.format_exc())
@@ -1989,7 +2032,6 @@ def _prepare_messages(req: ChatRequest) -> tuple[List[Dict[str, Any]], bool, boo
 
     if web_on and query_core and gather_web_context is not None:
         web_mode = str(settings.get("web_search_mode") or "smart")
-        rewriter = _llm_web_query_rewriter if web_mode == "smart" else None
         try:
             web_res = gather_web_context(
                 user_text=query_core,
@@ -1997,11 +2039,16 @@ def _prepare_messages(req: ChatRequest) -> tuple[List[Dict[str, Any]], bool, boo
                 searxng_url=str(settings.get("web_searxng_url") or ""),
                 api_key=str(settings.get("web_api_key") or ""),
                 search_mode=web_mode,
-                query_rewriter=rewriter,
+                query_rewriter=None,
                 max_results=4,
             )
             turn_sources = web_res.get("sources") or []
             turn_warnings.extend(web_res.get("warnings") or [])
+            if web_res.get("query") or turn_sources or web_res.get("warnings"):
+                log.info(
+                    f"WEB LOOKUP :: mode={web_mode} query={web_res.get('query')!r} "
+                    f"sources={len(turn_sources)} warnings={len(web_res.get('warnings') or [])}"
+                )
             ctx_block = str(web_res.get("context_block") or "").strip()
             if ctx_block:
                 note = build_web_grounding_note(cite_sources=web_cite) if build_web_grounding_note is not None else ""
