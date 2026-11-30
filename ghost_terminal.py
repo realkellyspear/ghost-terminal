@@ -199,6 +199,21 @@ try:
 except Exception:
     MTMDChatHandler = None
 
+if MTMDChatHandler is not None:
+    class _GHoStMTMDChatHandler(MTMDChatHandler):  # type: ignore[misc]
+        """MTMDChatHandler subclass that forwards Jinja enable_thinking toggles."""
+
+        def __init__(self, *args, enable_thinking: Optional[bool] = False, **kwargs):
+            super().__init__(*args, **kwargs)
+            self.enable_thinking = enable_thinking
+
+        def __call__(self, *args, **kwargs):
+            if self.enable_thinking is not None:
+                kwargs.setdefault("enable_thinking", self.enable_thinking)
+            return super().__call__(*args, **kwargs)
+else:
+    _GHoStMTMDChatHandler = None  # type: ignore[assignment]
+
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
@@ -437,8 +452,10 @@ def _clean_text_for_speech(text: str) -> str:
 
 
 def _strip_think_blocks(text: str) -> str:
-    """Remove complete or unterminated reasoning blocks and stray think tags."""
+    """Remove complete or unterminated reasoning blocks, prompt-preopened reasoning, and stray think tags."""
     cleaned = re.sub(r"<think>[\s\S]*?(?:</think>|$)", "", str(text), flags=re.IGNORECASE)
+    if re.search(r"</think>", cleaned, flags=re.IGNORECASE):
+        cleaned = re.sub(r"^[\s\S]*?</think>", "", cleaned, count=1, flags=re.IGNORECASE)
     return re.sub(r"</?think>", "", cleaned, flags=re.IGNORECASE)
 
 
@@ -1051,7 +1068,9 @@ def _build_think_handlers(llm: Llama) -> tuple[Dict[bool, Any], bool]:
     except Exception:
         return {}, False
     template = llm.metadata.get("tokenizer.chat_template")
-    if not template or "enable_thinking" not in template or llm.chat_format != "chat_template.default":
+    active_handler = getattr(llm, "chat_handler", None)
+    is_mtmd = active_handler is not None and hasattr(active_handler, "enable_thinking")
+    if not template or "enable_thinking" not in template or (not is_mtmd and llm.chat_format != "chat_template.default"):
         return {}, False
 
     eos_id = llm.token_eos()
@@ -1068,8 +1087,24 @@ def _build_think_handlers(llm: Llama) -> tuple[Dict[bool, Any], bool]:
             kwargs.setdefault("enable_thinking", self.enable_thinking)
             return super().__call__(**kwargs)
 
-    handlers = {}
     prompt_opens_think = False
+    formatter_on = _ToggleThinkingFormatter(
+        template=template,
+        eos_token=eos_token,
+        bos_token=bos_token,
+        stop_token_ids=[eos_id] if eos_id != -1 else None,
+        enable_thinking=True,
+    )
+    try:
+        sample = formatter_on(messages=[{"role": "user", "content": "hi"}]).prompt
+        prompt_opens_think = sample.rstrip().endswith("<think>")
+    except Exception:
+        prompt_opens_think = False
+
+    if is_mtmd:
+        return {False: active_handler, True: active_handler}, prompt_opens_think
+
+    handlers = {}
     for enabled in (False, True):
         formatter = _ToggleThinkingFormatter(
             template=template,
@@ -1078,23 +1113,22 @@ def _build_think_handlers(llm: Llama) -> tuple[Dict[bool, Any], bool]:
             stop_token_ids=[eos_id] if eos_id != -1 else None,
             enable_thinking=enabled,
         )
-        if enabled:
-            try:
-                sample = formatter(messages=[{"role": "user", "content": "hi"}]).prompt
-                prompt_opens_think = sample.rstrip().endswith("<think>")
-            except Exception:
-                prompt_opens_think = False
         handlers[enabled] = formatter.to_chat_handler()
     return handlers, prompt_opens_think
 
 
 def _apply_thinking_mode(show_reasoning: bool) -> bool:
     """Switch Jinja enable_thinking if supported; returns whether prompt pre-opened <think>."""
-    if STATE.llm is not None and STATE._think_handlers:
-        handler = STATE._think_handlers.get(bool(show_reasoning))
-        if handler is not None:
-            STATE.llm._chat_handlers["chat_template.default"] = handler
+    if STATE.llm is not None:
+        active_handler = getattr(STATE.llm, "chat_handler", None)
+        if active_handler is not None and hasattr(active_handler, "enable_thinking"):
+            active_handler.enable_thinking = bool(show_reasoning)
             return bool(show_reasoning and STATE.prompt_opens_think)
+        if STATE._think_handlers:
+            handler = STATE._think_handlers.get(bool(show_reasoning))
+            if handler is not None:
+                STATE.llm._chat_handlers["chat_template.default"] = handler
+                return bool(show_reasoning and STATE.prompt_opens_think)
     return False
 
 
@@ -1131,7 +1165,7 @@ def load_model(
         effective_chat_format = None if chat_format == "auto" else chat_format
         try:
             if paired_mmproj:
-                if MTMDChatHandler is None:
+                if _GHoStMTMDChatHandler is None:
                     msg = f"Vision projector '{paired_mmproj}' found, but MTMDChatHandler is unavailable in llama-cpp-python."
                     log.warning(msg)
                     preflight.setdefault("warnings", []).append(msg)
@@ -1142,18 +1176,20 @@ def load_model(
                     clip_path = MODEL_DIR / paired_mmproj
                     use_mm_gpu = gpu_layers > 0
                     try:
-                        chat_handler = MTMDChatHandler(
+                        chat_handler = _GHoStMTMDChatHandler(
                             clip_model_path=str(clip_path),
                             use_gpu=use_mm_gpu,
                             verbose=False,
+                            enable_thinking=False,
                         )
                     except Exception as mm_exc:
                         if use_mm_gpu:
                             log.warning(f"Vision mmproj GPU init failed ({mm_exc}); falling back to CPU.")
-                            chat_handler = MTMDChatHandler(
+                            chat_handler = _GHoStMTMDChatHandler(
                                 clip_model_path=str(clip_path),
                                 use_gpu=False,
                                 verbose=False,
+                                enable_thinking=False,
                             )
                         else:
                             raise

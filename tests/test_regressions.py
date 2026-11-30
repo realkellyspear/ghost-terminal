@@ -662,6 +662,26 @@ class RegressionTests(unittest.TestCase):
 
             self.assertTrue((stage / "assets" / "icons" / "ghost_toggle.png").is_file())
 
+    def test_mtmd_chat_handler_thinking_toggle_and_unmatched_close_tag(self):
+        ns = load_server_parts("_strip_think_blocks", "_apply_thinking_mode", extra={"STATE": None})
+        strip = ns["_strip_think_blocks"]
+        self.assertEqual(strip("secret reasoning\n</think>\nFinal answer").strip(), "Final answer")
+
+        handler = types.SimpleNamespace(enable_thinking=True)
+        ns["STATE"] = types.SimpleNamespace(
+            llm=types.SimpleNamespace(chat_handler=handler),
+            _think_handlers={},
+            prompt_opens_think=True,
+        )
+        self.assertFalse(ns["_apply_thinking_mode"](False))
+        self.assertFalse(handler.enable_thinking)
+        self.assertTrue(ns["_apply_thinking_mode"](True))
+        self.assertTrue(handler.enable_thinking)
+
+        src = (Path(__file__).resolve().parents[1] / "ghost_terminal.py").read_text(encoding="utf-8")
+        self.assertIn("class _GHoStMTMDChatHandler(MTMDChatHandler):", src)
+        self.assertIn("enable_thinking=False", src)
+
 
 if __name__ == "__main__":
     unittest.main()
