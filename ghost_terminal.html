@@ -515,9 +515,52 @@
             border-left: 2px solid var(--aqua);
             min-width: 220px;
         }
-        .message-body { white-space: pre-wrap; overflow-wrap: anywhere; }
+        .message-body { white-space: normal; overflow-wrap: anywhere; }
+        .message-body > *:first-child { margin-top: 0; }
+        .message-body > *:last-child { margin-bottom: 0; }
+        .message-body p { margin: 0 0 9px; line-height: 1.58; }
+        .message-body p:last-child { margin-bottom: 0; }
+        .message-body h1, .message-body h2, .message-body h3, .message-body h4, .message-body h5, .message-body h6 {
+            color: var(--text-strong);
+            font-weight: 700;
+            line-height: 1.3;
+            margin: 14px 0 6px;
+        }
+        .message-body h1 { font-size: 1.3em; border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+        .message-body h2 { font-size: 1.18em; }
+        .message-body h3 { font-size: 1.08em; color: var(--cyan); }
+        .message-body h4 { font-size: 1.0em; color: var(--text-strong); }
+        .message-body h5, .message-body h6 { font-size: 0.94em; color: var(--label-text); }
+        .message-body ul, .message-body ol {
+            margin: 6px 0 10px;
+            padding-left: 22px;
+        }
+        .message-body li { margin: 4px 0; line-height: 1.52; }
+        .message-body li > ul, .message-body li > ol { margin: 3px 0 4px; }
+        .message-body blockquote {
+            margin: 8px 0;
+            padding: 7px 12px;
+            border-left: 3px solid var(--cyan);
+            background: var(--accent-soft);
+            border-radius: 0 6px 6px 0;
+            color: var(--em-text);
+        }
+        .message-body blockquote p { margin: 0 0 4px; }
+        .message-body blockquote p:last-child { margin-bottom: 0; }
+        .md-hr {
+            border: none;
+            border-top: 1px solid var(--line);
+            margin: 12px 0;
+        }
+        .md-link {
+            color: var(--aqua);
+            text-decoration: underline;
+            text-underline-offset: 2px;
+        }
+        .md-link:hover { color: var(--cyan); }
         .message-body strong { color: var(--text-strong); font-weight: 700; }
         .message-body em { color: var(--em-text); font-style: italic; }
+        .message-body del { opacity: 0.72; }
         .message-body code {
             background: var(--code-bg);
             border: 1px solid var(--line);
@@ -526,6 +569,61 @@
             font-family: Consolas, monospace;
             font-size: 12.5px;
         }
+        .md-code-block {
+            margin: 8px 0;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            background: var(--panel-inset);
+            overflow: hidden;
+        }
+        .md-code-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 5px 10px;
+            border-bottom: 1px solid var(--line);
+            background: var(--panel-raised);
+            font-size: 11px;
+        }
+        .md-code-lang {
+            font-family: Consolas, monospace;
+            font-weight: 700;
+            color: var(--cyan);
+            text-transform: lowercase;
+            letter-spacing: 0.03em;
+        }
+        .md-code-copy {
+            background: transparent;
+            color: var(--muted);
+            border: 1px solid var(--line);
+            border-radius: 4px;
+            padding: 2px 8px;
+            font-size: 11px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .md-code-copy:hover:not(:disabled) {
+            border-color: var(--cyan);
+            color: var(--cyan);
+            background: var(--accent-soft);
+            box-shadow: none;
+        }
+        .md-code-block pre {
+            background: transparent;
+            border: none;
+            border-radius: 0;
+            padding: 10px 12px;
+            margin: 0;
+            overflow-x: auto;
+            white-space: pre;
+        }
+        .md-code-block pre code {
+            background: transparent;
+            border: none;
+            padding: 0;
+            font-size: 12.5px;
+            line-height: 1.48;
+        }
         .message-body pre {
             background: var(--panel-inset);
             border: 1px solid var(--line);
@@ -533,6 +631,89 @@
             padding: 10px 12px;
             overflow-x: auto;
             margin: 6px 0;
+            white-space: pre;
+        }
+        .md-table-wrap {
+            margin: 8px 0;
+            overflow-x: auto;
+            border: 1px solid var(--line);
+            border-radius: 7px;
+        }
+        .md-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+        }
+        .md-table th, .md-table td {
+            border-bottom: 1px solid var(--line);
+            border-right: 1px solid var(--line);
+            padding: 6px 10px;
+            text-align: left;
+            vertical-align: top;
+        }
+        .md-table th:last-child, .md-table td:last-child { border-right: none; }
+        .md-table tr:last-child td { border-bottom: none; }
+        .md-table th {
+            background: var(--panel-raised);
+            color: var(--text-strong);
+            font-weight: 700;
+        }
+        .math-inline, .math-display {
+            font-family: "Cambria Math", "STIX Two Math", Georgia, serif;
+            color: var(--text-strong);
+        }
+        .math-inline {
+            display: inline-block;
+            font-size: 1.04em;
+            padding: 0 2px;
+            vertical-align: baseline;
+        }
+        .math-inline var, .math-display var {
+            font-style: italic;
+            font-family: inherit;
+        }
+        .math-inline .math-rm, .math-display .math-rm {
+            font-style: normal;
+        }
+        .math-inline sup, .math-inline sub, .math-display sup, .math-display sub {
+            font-size: 0.74em;
+            line-height: 0;
+        }
+        .math-display {
+            display: block;
+            margin: 10px 0;
+            padding: 10px 14px;
+            text-align: center;
+            background: var(--panel-inset);
+            border: 1px solid var(--line);
+            border-radius: 7px;
+            overflow-x: auto;
+            font-size: 1.1em;
+        }
+        .math-frac {
+            display: inline-flex;
+            flex-direction: column;
+            align-items: center;
+            vertical-align: middle;
+            margin: 0 3px;
+            font-size: 0.9em;
+            line-height: 1.1;
+        }
+        .math-num {
+            padding: 0 4px 2px;
+            border-bottom: 1px solid currentColor;
+        }
+        .math-den {
+            padding: 2px 4px 0;
+        }
+        .math-sqrt {
+            display: inline-flex;
+            align-items: stretch;
+        }
+        .math-radicand {
+            border-top: 1px solid currentColor;
+            padding: 0 3px;
+            margin-left: 1px;
         }
         .message-actions {
             display: flex;
@@ -1754,24 +1935,390 @@
             .replace(/'/g, "&#39;");
     }
 
-    function formatMarkdownHtml(rawText) {
-        let text = escapeHtml(rawText);
-        const codeBlocks = [];
-        text = text.replace(/```([\s\S]*?)```/g, (_, code) => {
-            codeBlocks.push(`<pre><code>${code.trim()}</code></pre>`);
-            return `\x00CODEBLOCK_${codeBlocks.length - 1}\x00`;
+    async function copyCodeBlock(btn) {
+        const block = btn && btn.closest(".md-code-block");
+        const codeEl = block && block.querySelector("pre code");
+        if (!codeEl) return;
+        try {
+            await copyTextToClipboard(codeEl.textContent || "");
+            const prev = btn.innerText;
+            btn.innerText = "Copied!";
+            setTimeout(() => { btn.innerText = prev; }, 1200);
+        } catch (e) {
+            alert("Could not copy code block.");
+        }
+    }
+
+    function renderMathHtml(rawEscapedExpr) {
+        let tex = String(rawEscapedExpr || "").trim();
+        if (!tex) return "";
+
+        const readGroup = (str, pos) => {
+            while (pos < str.length && str[pos] === " ") pos++;
+            if (pos >= str.length) return ["", pos];
+            if (str[pos] === "{") {
+                let depth = 0;
+                const start = pos + 1;
+                for (let i = pos; i < str.length; i++) {
+                    if (str[i] === "{" && str[i - 1] !== "\\") depth++;
+                    else if (str[i] === "}" && str[i - 1] !== "\\") {
+                        depth--;
+                        if (depth === 0) return [str.slice(start, i), i + 1];
+                    }
+                }
+                return [str.slice(start), str.length];
+            }
+            const cmd = str.slice(pos).match(/^\\[A-Za-z]+/);
+            if (cmd) return [cmd[0], pos + cmd[0].length];
+            const ent = str.slice(pos).match(/^&(?:amp|lt|gt|quot|#39);/);
+            if (ent) return [ent[0], pos + ent[0].length];
+            return [str[pos], pos + 1];
+        };
+
+        const replaceBinaryCmd = (str, cmd, builder) => {
+            let out = "";
+            let idx = 0;
+            while (idx < str.length) {
+                const hit = str.indexOf(cmd, idx);
+                if (hit < 0) { out += str.slice(idx); break; }
+                const after = str[hit + cmd.length] || "";
+                if (/[A-Za-z]/.test(after)) {
+                    out += str.slice(idx, hit + cmd.length);
+                    idx = hit + cmd.length;
+                    continue;
+                }
+                out += str.slice(idx, hit);
+                const [arg1, pos1] = readGroup(str, hit + cmd.length);
+                const [arg2, pos2] = readGroup(str, pos1);
+                out += builder(arg1, arg2);
+                idx = pos2;
+            }
+            return out;
+        };
+
+        const replaceUnaryCmd = (str, cmd, builder) => {
+            let out = "";
+            let idx = 0;
+            while (idx < str.length) {
+                const hit = str.indexOf(cmd, idx);
+                if (hit < 0) { out += str.slice(idx); break; }
+                const after = str[hit + cmd.length] || "";
+                if (/[A-Za-z]/.test(after)) {
+                    out += str.slice(idx, hit + cmd.length);
+                    idx = hit + cmd.length;
+                    continue;
+                }
+                out += str.slice(idx, hit);
+                const [arg1, pos1] = readGroup(str, hit + cmd.length);
+                out += builder(arg1);
+                idx = pos1;
+            }
+            return out;
+        };
+
+        const replaceScript = (str, marker, tag) => {
+            let out = "";
+            let idx = 0;
+            while (idx < str.length) {
+                const hit = str.indexOf(marker, idx);
+                if (hit < 0) { out += str.slice(idx); break; }
+                if (hit > 0 && str[hit - 1] === "\\") {
+                    out += str.slice(idx, hit + 1);
+                    idx = hit + 1;
+                    continue;
+                }
+                out += str.slice(idx, hit);
+                const [arg, nextPos] = readGroup(str, hit + 1);
+                out += `<${tag}>${convertInner(arg)}</${tag}>`;
+                idx = nextPos;
+            }
+            return out;
+        };
+
+        const symbols = {
+            alpha: "\u03b1", beta: "\u03b2", gamma: "\u03b3", delta: "\u03b4",
+            epsilon: "\u03b5", varepsilon: "\u03b5", zeta: "\u03b6", eta: "\u03b7",
+            theta: "\u03b8", iota: "\u03b9", kappa: "\u03ba", lambda: "\u03bb",
+            mu: "\u03bc", nu: "\u03bd", xi: "\u03be", pi: "\u03c0", rho: "\u03c1",
+            sigma: "\u03c3", tau: "\u03c4", phi: "\u03c6", varphi: "\u03c6",
+            chi: "\u03c7", psi: "\u03c8", omega: "\u03c9",
+            Gamma: "\u0393", Delta: "\u0394", Theta: "\u0398", Lambda: "\u039b",
+            Xi: "\u039e", Pi: "\u03a0", Sigma: "\u03a3", Phi: "\u03a6",
+            Psi: "\u03a8", Omega: "\u03a9",
+            infty: "\u221e", times: "\u00d7", cdot: "\u00b7", div: "\u00f7",
+            pm: "\u00b1", mp: "\u2213", le: "\u2264", leq: "\u2264",
+            ge: "\u2265", geq: "\u2265", ne: "\u2260", neq: "\u2260",
+            approx: "\u2248", equiv: "\u2261", sim: "\u223c", propto: "\u221d",
+            to: "\u2192", rightarrow: "\u2192", leftarrow: "\u2190",
+            leftrightarrow: "\u2194", Rightarrow: "\u21d2", Leftarrow: "\u21d0",
+            Leftrightarrow: "\u21d4", mapsto: "\u21a6",
+            sum: "\u2211", prod: "\u220f", int: "\u222b", partial: "\u2202",
+            nabla: "\u2207", forall: "\u2200", exists: "\u2203",
+            "in": "\u2208", notin: "\u2209", subset: "\u2282", subseteq: "\u2286",
+            cup: "\u222a", cap: "\u2229", emptyset: "\u2205", ldots: "\u2026",
+            cdots: "\u22ef", vdots: "\u22ee", degree: "\u00b0"
+        };
+        const uprightFuncs = new Set([
+            "sin", "cos", "tan", "cot", "sec", "csc", "arcsin", "arccos", "arctan",
+            "sinh", "cosh", "tanh", "log", "ln", "exp", "lim", "sup", "inf",
+            "max", "min", "arg", "det", "dim", "gcd", "deg", "mod", "Pr", "O"
+        ]);
+
+        const convertInner = raw => {
+            const tokens = [];
+            const holdToken = html => {
+                tokens.push(html);
+                return `\x02MT${tokens.length - 1}\x03`;
+            };
+
+            let s = String(raw || "");
+            s = s.replace(/\\(?:left|right)\s*([()[\]|.]|\\[{}|])/g, (_, ch) => ch.replace(/^\\/, ""));
+            s = replaceBinaryCmd(s, "\\frac", (a, b) =>
+                holdToken(`<span class="math-frac"><span class="math-num">${convertInner(a)}</span><span class="math-den">${convertInner(b)}</span></span>`)
+            );
+            s = replaceBinaryCmd(s, "\\dfrac", (a, b) =>
+                holdToken(`<span class="math-frac"><span class="math-num">${convertInner(a)}</span><span class="math-den">${convertInner(b)}</span></span>`)
+            );
+            s = replaceUnaryCmd(s, "\\sqrt", a =>
+                holdToken(`<span class="math-sqrt"><span class="math-rm">\u221a</span><span class="math-radicand">${convertInner(a)}</span></span>`)
+            );
+            for (const textCmd of ["\\text", "\\mathrm", "\\operatorname", "\\mathcal"]) {
+                s = replaceUnaryCmd(s, textCmd, a => holdToken(`<span class="math-rm">${a}</span>`));
+            }
+            s = replaceUnaryCmd(s, "\\mathbf", a => holdToken(`<strong class="math-rm">${a}</strong>`));
+            s = s.replace(/\\[,;:! ]/g, " ");
+            s = s.replace(/\\([%$&#_{}])/g, "$1");
+            s = s.replace(/\\([A-Za-z]+)/g, (full, name) => {
+                if (Object.prototype.hasOwnProperty.call(symbols, name)) return symbols[name];
+                if (uprightFuncs.has(name)) return holdToken(`<span class="math-rm">${name}</span>`);
+                return name;
+            });
+            s = replaceScript(s, "^", "sup");
+            s = replaceScript(s, "_", "sub");
+            s = s.replace(/[{}]/g, "");
+
+            // Italicize standalone single-letter math variables outside tags, placeholders, and HTML entities
+            s = s.replace(/(<[^>]+>|&[A-Za-z#0-9]+;|\x02MT\d+\x03)|\b([A-Za-z])\b/g, (full, protectedPart, letter) => {
+                if (protectedPart) return protectedPart;
+                return `<var>${letter}</var>`;
+            });
+            return s.replace(/\x02MT(\d+)\x03/g, (_, i) => tokens[Number(i)]);
+        };
+
+        return convertInner(tex);
+    }
+
+    function formatInlineMarkdown(escapedLine) {
+        let text = String(escapedLine || "");
+        const placeholders = [];
+        const hold = html => {
+            placeholders.push(html);
+            return `\x00INL_${placeholders.length - 1}\x00`;
+        };
+
+        text = text.replace(/`([^`\n]+)`/g, (_, code) => hold(`<code>${code}</code>`));
+
+        // Inline LaTeX: \( ... \)
+        text = text.replace(/\\\((.+?)\\\)/g, (_, expr) => hold(`<span class="math-inline">${renderMathHtml(expr)}</span>`));
+
+        // Inline LaTeX: $ ... $ with currency guards
+        text = text.replace(/(^|[^\\$])\$([^\n$]{1,200}?)\$(?!\d)/g, (full, prefix, inner) => {
+            if (/^\s|\s$/.test(inner)) return full;
+            if (/^\d/.test(inner) && !/[=<>^_\\+\-*/()]/.test(inner)) return full;
+            const looksMath = inner.length <= 24 || /[\\^_{}=+\-*/()<>]/.test(inner);
+            if (!looksMath && inner.split(/\s+/).length > 4) return full;
+            return prefix + hold(`<span class="math-inline">${renderMathHtml(inner)}</span>`);
         });
-        const inlineCodes = [];
-        text = text.replace(/`([^`\n]+)`/g, (_, code) => {
-            inlineCodes.push(`<code>${code}</code>`);
-            return `\x00INLINECODE_${inlineCodes.length - 1}\x00`;
-        });
+
+        // Links: [label](https://...)
+        text = text.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/gi, (_, label, url) =>
+            hold(`<a class="md-link" href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`)
+        );
+
         text = text.replace(/\*\*\*([^\*\n]+?)\*\*\*/g, "<strong><em>$1</em></strong>");
         text = text.replace(/\*\*([^\*\n]+?)\*\*/g, "<strong>$1</strong>");
-        text = text.replace(/\*([^\*\n]+?)\*/g, "<em>$1</em>");
-        text = text.replace(/\x00INLINECODE_(\d+)\x00/g, (_, i) => inlineCodes[Number(i)]);
-        text = text.replace(/\x00CODEBLOCK_(\d+)\x00/g, (_, i) => codeBlocks[Number(i)]);
+        text = text.replace(/~~([^~\n]+?)~~/g, "<del>$1</del>");
+        text = text.replace(/(^|[^*])\*([^\*\n]+?)\*(?!\*)/g, "$1<em>$2</em>");
+
+        text = text.replace(/\x00INL_(\d+)\x00/g, (_, i) => placeholders[Number(i)]);
         return text;
+    }
+
+    function formatMarkdownHtml(rawText) {
+        let text = escapeHtml(String(rawText || "").replace(/\r\n?/g, "\n"));
+        const blockPlaceholders = [];
+        const holdBlock = html => {
+            blockPlaceholders.push(html);
+            return `\n\n\x00BLK_${blockPlaceholders.length - 1}\x00\n\n`;
+        };
+
+        const makeCodeBlockHtml = (langRaw, codeRaw) => {
+            const lang = String(langRaw || "").trim();
+            const safeCode = String(codeRaw || "").replace(/^\n+|\n+$/g, "");
+            const header = `<div class="md-code-header"><span class="md-code-lang">${lang || "code"}</span><button type="button" class="md-code-copy" onclick="copyCodeBlock(this)">Copy</button></div>`;
+            return `<div class="md-code-block">${header}<pre><code>${safeCode}</code></pre></div>`;
+        };
+
+        // Closed fenced code blocks: ```lang\n...```
+        text = text.replace(/```([A-Za-z0-9_+#.-]*)[ \t]*\n?([\s\S]*?)```/g, (_, lang, code) =>
+            holdBlock(makeCodeBlockHtml(lang, code))
+        );
+        // Unclosed trailing fence (smooth live streaming inside code blocks)
+        text = text.replace(/```([A-Za-z0-9_+#.-]*)[ \t]*\n?([\s\S]*)$/, (_, lang, code) =>
+            holdBlock(makeCodeBlockHtml(lang, code))
+        );
+
+        // Display LaTeX math blocks: $$...$$ and \[...\]
+        text = text.replace(/\$\$([\s\S]*?)\$\$/g, (_, expr) =>
+            holdBlock(`<div class="math-display">${renderMathHtml(expr)}</div>`)
+        );
+        text = text.replace(/\\\[([\s\S]*?)\\\]/g, (_, expr) =>
+            holdBlock(`<div class="math-display">${renderMathHtml(expr)}</div>`)
+        );
+
+        const lines = text.split("\n");
+        const out = [];
+        let i = 0;
+        const isBlockStart = line => {
+            const trimmed = line.trim();
+            if (!trimmed) return true;
+            if (/^\x00BLK_\d+\x00$/.test(trimmed)) return true;
+            if (/^#{1,6}\s+/.test(trimmed)) return true;
+            if (/^(?:-{3,}|\*{3,}|_{3,})$/.test(trimmed)) return true;
+            if (/^&gt;(?:\s|$)/.test(trimmed)) return true;
+            if (/^[-*+]\s+/.test(trimmed)) return true;
+            if (/^\d+\.\s+/.test(trimmed)) return true;
+            return false;
+        };
+
+        while (i < lines.length) {
+            const line = lines[i];
+            const trimmed = line.trim();
+            if (!trimmed) { i++; continue; }
+
+            const blkMatch = trimmed.match(/^\x00BLK_(\d+)\x00$/);
+            if (blkMatch) {
+                out.push(blockPlaceholders[Number(blkMatch[1])]);
+                i++;
+                continue;
+            }
+
+            const headingMatch = trimmed.match(/^(#{1,6})\s+(.+?)(?:\s+#+)?$/);
+            if (headingMatch) {
+                const level = headingMatch[1].length;
+                out.push(`<h${level}>${formatInlineMarkdown(headingMatch[2])}</h${level}>`);
+                i++;
+                continue;
+            }
+
+            if (/^(?:-{3,}|\*{3,}|_{3,})$/.test(trimmed)) {
+                out.push('<hr class="md-hr">');
+                i++;
+                continue;
+            }
+
+            // GFM Table
+            if (
+                trimmed.includes("|")
+                && i + 1 < lines.length
+                && /^\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?$/.test(lines[i + 1].trim())
+            ) {
+                const splitCells = rowStr => {
+                    let s = rowStr.trim();
+                    if (s.startsWith("|")) s = s.slice(1);
+                    if (s.endsWith("|")) s = s.slice(0, -1);
+                    return s.split("|").map(c => formatInlineMarkdown(c.trim()));
+                };
+                const headers = splitCells(trimmed);
+                i += 2;
+                const bodyRows = [];
+                while (i < lines.length && lines[i].trim() && lines[i].includes("|")) {
+                    bodyRows.push(splitCells(lines[i]));
+                    i++;
+                }
+                const thead = `<thead><tr>${headers.map(h => `<th>${h}</th>`).join("")}</tr></thead>`;
+                const tbody = bodyRows.length
+                    ? `<tbody>${bodyRows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody>`
+                    : "";
+                out.push(`<div class="md-table-wrap"><table class="md-table">${thead}${tbody}</table></div>`);
+                continue;
+            }
+
+            // Blockquote
+            if (/^&gt;(?:\s|$)/.test(trimmed)) {
+                const quoteLines = [];
+                while (i < lines.length && /^&gt;(?:\s|$)/.test(lines[i].trim())) {
+                    quoteLines.push(lines[i].trim().replace(/^&gt;\s?/, ""));
+                    i++;
+                }
+                const inner = quoteLines.map(ql => formatInlineMarkdown(ql)).join("<br>");
+                out.push(`<blockquote><p>${inner}</p></blockquote>`);
+                continue;
+            }
+
+            // Unordered or Ordered List
+            if (/^\s*[-*+]\s+/.test(line) || /^\s*\d+\.\s+/.test(line)) {
+                const ordered = /^\s*\d+\.\s+/.test(line);
+                const tag = ordered ? "ol" : "ul";
+                const itemPattern = ordered ? /^\s*\d+\.\s+(.*)$/ : /^\s*[-*+]\s+(.*)$/;
+                const items = [];
+                while (i < lines.length) {
+                    const cur = lines[i];
+                    const curMatch = cur.match(itemPattern);
+                    if (curMatch) {
+                        items.push([curMatch[1]]);
+                        i++;
+                    } else if (items.length && cur.trim() && !isBlockStart(cur)) {
+                        items[items.length - 1].push(cur.trim());
+                        i++;
+                    } else {
+                        break;
+                    }
+                }
+                const lis = items.map(parts => `<li>${parts.map(p => formatInlineMarkdown(p)).join(" ")}</li>`).join("");
+                out.push(`<${tag}>${lis}</${tag}>`);
+                continue;
+            }
+
+            // Paragraph
+            const paraLines = [];
+            while (i < lines.length && lines[i].trim() && !isBlockStart(lines[i])) {
+                paraLines.push(formatInlineMarkdown(lines[i]));
+                i++;
+            }
+            if (paraLines.length) {
+                out.push(`<p>${paraLines.join("<br>")}</p>`);
+            } else {
+                i++;
+            }
+        }
+
+        return out.join("");
+    }
+
+    function renderAssistantBody(bodyEl, rawContent, showReasoning) {
+        if (!bodyEl) return;
+        const fragment = document.createDocumentFragment();
+        for (const part of splitThinkBlocks(String(rawContent || ""))) {
+            if (part.type === "text") {
+                const trimmed = part.content.trim();
+                if (!trimmed) continue;
+                const span = document.createElement("div");
+                span.innerHTML = formatMarkdownHtml(trimmed);
+                fragment.appendChild(span);
+            } else if (showReasoning) {
+                const details = document.createElement("details");
+                details.className = "reasoning-details";
+                const summary = document.createElement("summary");
+                summary.textContent = "Model reasoning";
+                const pre = document.createElement("pre");
+                pre.textContent = part.content;
+                details.appendChild(summary);
+                details.appendChild(pre);
+                fragment.appendChild(details);
+            }
+        }
+        bodyEl.replaceChildren(fragment);
     }
 
     function splitThinkBlocks(text) {
@@ -1908,23 +2455,7 @@
                         body.appendChild(txtSpan);
                     }
                 } else {
-                    for (const part of splitThinkBlocks(String(extractMessageText(msg.content)))) {
-                        if (part.type === "text") {
-                            const span = document.createElement("div");
-                            span.innerHTML = formatMarkdownHtml(part.content.trim());
-                            body.appendChild(span);
-                        } else if (showReasoning) {
-                            const details = document.createElement("details");
-                            details.className = "reasoning-details";
-                            const summary = document.createElement("summary");
-                            summary.textContent = "Model reasoning";
-                            const pre = document.createElement("pre");
-                            pre.textContent = part.content;
-                            details.appendChild(summary);
-                            details.appendChild(pre);
-                            body.appendChild(details);
-                        }
-                    }
+                    renderAssistantBody(body, extractMessageText(msg.content), showReasoning);
                 }
                 div.appendChild(body);
 
@@ -2209,7 +2740,7 @@
         const paint = () => {
             paintHandle = null;
             const body = document.querySelector(`[data-message-index="${targetIndex}"] .message-body`);
-            if (body) body.textContent = accumulated;
+            if (body) renderAssistantBody(body, accumulated, Boolean(settings.show_reasoning));
             const container = el("chat-container");
             if ((container.scrollHeight - container.scrollTop - container.clientHeight) < 120) {
                 container.scrollTop = container.scrollHeight;

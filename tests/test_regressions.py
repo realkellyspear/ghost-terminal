@@ -737,6 +737,20 @@ class RegressionTests(unittest.TestCase):
             naive_uniform_bytes = 6 * 32800 * 8 * (512 + 512) * 2
             self.assertLess(plan["kv_cache_estimate_bytes"], naive_uniform_bytes // 4)
 
+    def test_ui_markdown_and_math_renderer(self):
+        html = (Path(__file__).resolve().parents[1] / "ghost_terminal.html").read_text(encoding="utf-8")
+        for token in (
+            "function renderMathHtml(",
+            "function formatInlineMarkdown(",
+            "function copyCodeBlock(",
+            "function renderAssistantBody(",
+            "md-code-block",
+            "md-code-lang",
+            "math-inline",
+            "math-display",
+        ):
+            self.assertIn(token, html)
+
 
 if __name__ == "__main__":
     unittest.main()
