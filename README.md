@@ -9,16 +9,29 @@
 ## See It in Action
 
 <p align="center">
-  <img src="assets/terminal-chat.png" alt="GHoSt Terminal chat interface" width="48%">
-  <img src="assets/chat_config.png" alt="GHoSt Terminal CONFIG modal" width="48%">
+  <a href="https://youtu.be/Oe9loRo1_8E">
+    <img src="https://img.youtube.com/vi/Oe9loRo1_8E/maxresdefault.jpg" alt="Watch the GHoSt Terminal demo on YouTube" width="720">
+  </a>
+  <br>
+  <a href="https://youtu.be/Oe9loRo1_8E"><strong>▶ Watch the GHoSt Terminal Demo on YouTube</strong></a>
+</p>
+
+<p align="center">
+  <img src="assets/terminal-chat.png" alt="GHoSt Terminal chat interface with rendered Markdown and offline LaTeX math" width="48%">
+  <img src="assets/chat_config.png" alt="GHoSt Terminal CONFIG modal with Gemma 4 CHECK FIT VRAM preflight and auto-paired vision mmproj" width="48%">
+</p>
+<p align="center">
+  <img src="assets/terminal-settings.png" alt="GHoSt Terminal SETTINGS modal showing five color themes and opt-in live web search" width="48%">
+  <img src="assets/terminal-pdf-chat.png" alt="GHoSt Terminal Paper Light theme with ephemeral PDF attachment card" width="48%">
 </p>
 
 ## Features
 
 - **Desktop Window & Local Loopback API**: Opens in a native desktop window (pywebview + Microsoft Edge WebView2) backed by a local `llama.cpp` / FastAPI server bound strictly to `127.0.0.1` (auto-selects the first open port starting at `5555`, or override with `GHOST_API_PORT`).
 - **Collapsible Sidebar, 5 UI Themes & Custom Icon Packs**: Collapsible left sidebar with live header telemetry (`prefill`, `tok/s`, `ctx %`, `VRAM`), five switchable themes (**GHoSt Cyan**, **Paper Light**, **Phosphor Amber**, **Blood Moon**, and **Stealth Mono**), and customizable PNG icons in `assets/icons/` (defaults to `auto`, using custom icons on GHoSt Cyan and minimalist monochrome line-art SVGs on other themes).
-- **Hardware-Aware VRAM Preflight (`CHECK FIT`)**: Inspects GGUF tensor and architecture metadata alongside live `nvidia-smi` VRAM availability to pick a safe GPU layer count and KV-cache type (`F16` or `Q8_0`). Supports both standard transformers and hybrid SSM/DeltaNet + attention architectures (such as Qwen3.5 and Qwen3.6).
-- **Vision Models (`mmproj`) & Image Input**: Auto-detects and pairs matching `*mmproj*.gguf` projectors in `ghost_models/` via `MTMDChatHandler` (with manual override or text-only mode in **[ CONFIG ]**), supporting **`[ + IMG ]`**, `Ctrl+V` screenshot paste, and drag-and-drop.
+- **Hardware-Aware VRAM Preflight (`CHECK FIT`)**: Inspects GGUF tensor and architecture metadata alongside live `nvidia-smi` VRAM availability to pick a safe GPU layer count and KV-cache type (`F16` or `Q8_0`). Supports standard transformers, hybrid SSM/DeltaNet architectures (such as Qwen3.5 and Qwen3.6), and Gemma 4 (per-layer KV lists, Sliding Window Attention, and tied-KV global layers).
+- **Rich Markdown & Offline LaTeX Math**: Live-streaming and completed replies render headings, bullet/numbered lists, GFM tables, blockquotes, language-labeled code blocks with one-click **Copy**, and inline/display LaTeX math (`$O(n)$`, `$O(n^2)$`, fractions, roots) 100% offline with zero external CDNs.
+- **Vision Models (`mmproj`) & Image Input**: Auto-detects and pairs same-family `*mmproj*.gguf` projectors in `ghost_models/` via `MTMDChatHandler` (with eager mount validation, manual override, or text-only mode in **[ CONFIG ]**), supporting **`[ + IMG ]`**, `Ctrl+V` screenshot paste, and drag-and-drop.
 - **Ephemeral Chat Document Upload (`[ + FILE ]`)**: Extracts text in-memory from `.pdf`, `.html`, `.txt`, `.md`, `.csv`, `.json`, `.log`, YAML/XML, and code files (up to 20 MB, condensed cleanly for long files) and displays collapsible attachment cards in chat without writing to any database.
 - **Opt-In Live Web Search & SSRF-Safe URL Reader**: Strictly `WEB: OFF` by default; toggle on in the composer or **[ SETTINGS ]** for free DuckDuckGo + Wikipedia search, self-hosted SearXNG, Brave, or Tavily, plus clickable source pills and SSRF protection blocking local/private network URLs.
 - **Flash Attention Toggle**: Enabled by default in **[ CONFIG ]** for faster inference and to unlock `Q8_0` KV-cache compression when VRAM is tight (uncheck as a compatibility fallback to keep `F16` KV cache).
@@ -69,6 +82,7 @@ Head-to-head comparison measured on an **NVIDIA GeForce RTX 5060 Ti** (`16 GB` V
 
 - **UNLOAD** releases the resident model and frees VRAM while keeping your chat on screen.
 - **NEW CHAT** clears the transcript and resets the model's active KV/context state without unloading the model.
+- **SAVE & CLEAR** exports the conversation to a local Markdown transcript file before clearing the chat.
 
 ### Option B: Run From Python Source
 
