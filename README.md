@@ -4,6 +4,8 @@
 
 # GHoSt Terminal
 
+**By [Wilde Mind Press](https://wildemindpress.com)** · [GHoSt Suite (`ghost.wildemindpress.com`)](https://ghost.wildemindpress.com) · [Latest Windows Release](https://github.com/realkellyspear/ghost-terminal/releases/latest)
+
 **GHoSt Terminal** (**G**PU **Ho**sted **St**atic **Terminal**) is a streamlined, fully local GGUF model loader and desktop chat app for Windows. Drop in a GGUF model, check how it fits your GPU, mount it, and chat. No cloud, no accounts, no telemetry.
 
 ## See It in Action
@@ -161,3 +163,19 @@ Browser requests from other origins are rejected. The local API is not authentic
 ## License
 
 GHoSt Terminal's first-party code is licensed under **GPL-3.0-or-later** — see [LICENSE](LICENSE). Third-party components and voice models retain their respective licenses — see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+***
+
+### WILDE MIND PRESS // THE CLOUD IS A CAGE. WE BUILD THE BUNKER.
+
+**Hub & Tools**
+[Wilde Mind Press](https://wildemindpress.com) | [GHoSt Suite](https://ghost.wildemindpress.com) | [GET GHOSTED](https://ghosted.wildemindpress.com)
+
+**Open Source Repositories**
+[GHostPCP](https://github.com/realkellyspear/GHostPCP) | [GHoSt Terminal](https://github.com/realkellyspear/ghost-terminal) | [Resurrection Portal (GET GHOSTED)](https://github.com/realkellyspear/resurrection-portal)
+
+**Dispatches & Socials**
+[Substack](https://substack.com/@wildemindpress) | [Medium](https://medium.com/@realkellyspear) | [X](https://x.com/realkellyspear) | [LinkedIn](https://www.linkedin.com/in/realkellyspear)
+
+**Direct Contact**
+General: [info@wildemindpress.com](mailto:info@wildemindpress.com) | Kelly Spear: [kellyspear@wildemindpress.com](mailto:kellyspear@wildemindpress.com)
