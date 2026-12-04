@@ -52,6 +52,7 @@ def stage_clean_release(stage_dir: Path) -> None:
     # Complete first-party corresponding source for GPL-3.0-or-later compliance
     for name in (
         "ghost_terminal.py",
+        "model_registry.py",
         "terminal_web.py",
         "ghost_terminal.html",
         "build_terminal.py",
@@ -88,6 +89,13 @@ def stage_clean_release(stage_dir: Path) -> None:
         if f.is_file():
             link_or_copy(f, stage_dir / "piper_models" / f.name)
 
+    # Offline Whisper ONNX assets for zero-VRAM voice dictation
+    stt_root = ROOT / "stt_model"
+    if stt_root.is_dir():
+        for f in stt_root.rglob("*"):
+            if f.is_file():
+                link_or_copy(f, stage_dir / "stt_model" / f.relative_to(stt_root))
+
 
 def build_release_zip(stage_dir: Path, zip_path: Path) -> None:
     """Create the distributable Windows release .zip from the staged directory."""
@@ -98,11 +106,14 @@ def build_release_zip(stage_dir: Path, zip_path: Path) -> None:
             for file_path in sorted(stage_dir.rglob("*")):
                 if file_path.is_dir():
                     continue
-                if file_path.suffix.lower() in (".gguf", ".old", ".log", ".onnx", ".wav"):
+                rel = file_path.relative_to(stage_dir)
+                in_stt_dir = bool(rel.parts and rel.parts[0] == "stt_model")
+                if file_path.suffix.lower() in (".gguf", ".old", ".log", ".wav"):
+                    continue
+                if file_path.suffix.lower() == ".onnx" and not in_stt_dir:
                     continue
                 if file_path.name.endswith(".onnx.json") or file_path.name.startswith("ghost_terminal_settings"):
                     continue
-                rel = file_path.relative_to(stage_dir)
                 zf.write(file_path, str(Path("GHoSt-Terminal") / rel))
         os.replace(temporary_zip, zip_path)
     finally:

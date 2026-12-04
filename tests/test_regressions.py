@@ -1,6 +1,8 @@
 """Focused regression tests that do not load a model or initialize native backends."""
 import ast
 import asyncio
+import importlib.metadata
+import inspect
 import io
 import json
 import logging
@@ -14,14 +16,17 @@ import threading
 import time
 import types
 import unittest
+import uuid
 import wave
+import zipfile
 from pathlib import Path
-from typing import Any, Dict, List, Literal, Optional, Union
+from typing import Any, Dict, List, Literal, Optional, Set, Tuple, Union
 from unittest import mock
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr, ValidationError, model_validator
 
 import build_terminal
+import model_registry
 import package_release
 import terminal_web
 
@@ -771,6 +776,510 @@ class RegressionTests(unittest.TestCase):
             "math-display",
         ):
             self.assertIn(token, html)
+
+    def test_model_registry_multi_folder_dedup_splits_env_and_external(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            default_dir = root / "ghost_models"
+            shared_dir = root / "shared_pcp_models"
+            nested = shared_dir / "Publisher" / "Qwen3"
+            nested.mkdir(parents=True)
+            ext_dir = root / "Downloads"
+            ext_dir.mkdir(parents=True)
+            registry_file = root / ".ghost" / "suite_paths.json"
+
+            (default_dir).mkdir(parents=True)
+            (default_dir / "alpha.gguf").write_bytes(b"GGUF" + b"\x00" * 100)
+            (nested / "nested-00001-of-00002.gguf").write_bytes(b"GGUF" + b"\x00" * 200)
+            (nested / "nested-00002-of-00002.gguf").write_bytes(b"GGUF" + b"\x00" * 300)
+            (nested / "mmproj-qwen3-f16.gguf").write_bytes(b"GGUF" + b"\x00" * 50)
+            ext_file = ext_dir / "oneoff-external.gguf"
+            ext_file.write_bytes(b"GGUF" + b"\x00" * 400)
+
+            with mock.patch.dict(os.environ, {"GHOST_MODELS_DIR": str(shared_dir)}):
+                dirs = model_registry.add_suite_model_dir(shared_dir, default_dir, registry_path=registry_file)
+                self.assertTrue(registry_file.is_file())
+                self.assertEqual(len([d for d in dirs if os.path.realpath(d["path"]).lower() == os.path.realpath(str(shared_dir)).lower()]), 1)
+
+                models, mmprojs = model_registry.scan_gguf_inventory(
+                    default_dir,
+                    extra_files=[ext_file, default_dir / "alpha.gguf"],
+                    registry_path=registry_file,
+                )
+                model_ids = [m["id"] for m in models]
+                self.assertEqual(len(model_ids), 3)
+                self.assertIn("alpha.gguf", model_ids)
+                self.assertIn("nested-00001-of-00002.gguf", model_ids)
+                self.assertIn("oneoff-external.gguf", model_ids)
+
+                split_entry = next(m for m in models if m["id"] == "nested-00001-of-00002.gguf")
+                self.assertEqual(split_entry["part_count"], 2)
+                self.assertEqual(split_entry["file_size_bytes"], 204 + 304)
+                self.assertEqual(len(mmprojs), 1)
+                self.assertEqual(mmprojs[0]["id"], "mmproj-qwen3-f16.gguf")
+
+                resolved_split = model_registry.resolve_model_file(
+                    "nested-00001-of-00002.gguf",
+                    default_dir,
+                    extra_files=[ext_file],
+                    registry_path=registry_file,
+                )
+                parts, total = model_registry.resolve_model_parts(resolved_split)
+                self.assertEqual(len(parts), 2)
+                self.assertEqual(total, 2)
+
+                model_registry.remove_suite_model_dir(shared_dir, default_dir, registry_path=registry_file)
+                data = json.loads(registry_file.read_text(encoding="utf-8"))
+                self.assertEqual(data["model_dirs"], [])
+
+            # Verify binary .lnk target extractor handles ASCII local base path
+            fake_lnk = bytearray(0x4C)
+            fake_lnk[0:4] = b"\x4c\x00\x00\x00"
+            fake_lnk[4:20] = b"\x01\x14\x02\x00\x00\x00\x00\x00\xc0\x00\x00\x00\x00\x00\x00\x46"
+            fake_lnk[0x14] = 0x02  # HAS_LINK_INFO
+            link_info_off = 0x4C
+            local_base = b"C:\\Models\\Sample.gguf\x00"
+            link_info = bytearray(28) + local_base
+            int_val = len(link_info)
+            link_info[0:4] = int_val.to_bytes(4, "little")
+            link_info[4:8] = (28).to_bytes(4, "little")
+            link_info[8:12] = (1).to_bytes(4, "little")
+            link_info[16:20] = (28).to_bytes(4, "little")
+            link_info[24:28] = (int_val - 1).to_bytes(4, "little")
+            fake_lnk.extend(link_info)
+            self.assertEqual(model_registry._parse_lnk_binary(bytes(fake_lnk)), r"C:\Models\Sample.gguf")
+
+    def test_preflight_deep_kv_offload_kqv_and_resident_vram_credit(self):
+        class FakeField:
+            def __init__(self, value):
+                self._value = value
+
+            def contents(self):
+                return self._value
+
+        class FakeReader:
+            def __init__(self, _path):
+                self.fields = {
+                    "general.architecture": FakeField("llama"),
+                    "general.file_type": FakeField(15),
+                    "llama.block_count": FakeField(32),
+                    "llama.embedding_length": FakeField(4096),
+                    "llama.context_length": FakeField(32768),
+                    "llama.attention.head_count": FakeField(32),
+                    "llama.attention.head_count_kv": FakeField(8),
+                }
+                self.tensors = []
+                for idx in range(32):
+                    self.tensors.append(types.SimpleNamespace(name=f"blk.{idx}.attn_k.weight", n_bytes=60 * 1024 ** 2, n_elements=100))
+                    self.tensors.append(types.SimpleNamespace(name=f"blk.{idx}.attn_v.weight", n_bytes=60 * 1024 ** 2, n_elements=100))
+
+        with tempfile.TemporaryDirectory() as directory:
+            model_dir = Path(directory)
+            (model_dir / "llama.gguf").write_bytes(b"GGUF")
+            ns = load_server_parts("_gguf_value", "_KV_FALLBACK_CODES", "_KV_RATIO_PER_64", "_kv_type_code", "preflight_model", extra={
+                "MODEL_DIR": model_dir,
+                "GGUFReader": FakeReader,
+                "LlamaFileType": lambda x: types.SimpleNamespace(name="MOSTLY_Q4_K_M"),
+                "llama_cpp": types.SimpleNamespace(GGML_TYPE_F16=1, GGML_TYPE_Q8_0=8, GGML_TYPE_Q5_1=7, GGML_TYPE_Q4_0=2),
+                "BACKEND_NAME": "cuda",
+                "N_BATCH": 512,
+                "GIB": 1024 ** 3,
+                "GPU_MAX_UTILIZATION": 0.95,
+                "GPU_SAFETY_RESERVE_BYTES": 768 * 1024 ** 2,
+                "_probe_nvidia_gpus": lambda: [{"name": "RTX Test", "total_bytes": 16 * 1024 ** 3, "free_bytes": 4 * 1024 ** 3}],
+                "HTTPException": HTTPError,
+                "os": os,
+            })
+
+            f16 = ns["preflight_model"]("llama.gguf", 16384, flash_attn=True, kv_cache_type_k="F16", kv_cache_type_v="F16")
+            q8 = ns["preflight_model"]("llama.gguf", 16384, flash_attn=True, kv_cache_type_k="Q8_0", kv_cache_type_v="Q8_0")
+            q5 = ns["preflight_model"]("llama.gguf", 16384, flash_attn=True, kv_cache_type_k="Q5_1", kv_cache_type_v="Q5_1")
+            q4 = ns["preflight_model"]("llama.gguf", 16384, flash_attn=True, kv_cache_type_k="Q4_0", kv_cache_type_v="Q4_0")
+            mixed = ns["preflight_model"]("llama.gguf", 16384, flash_attn=True, kv_cache_type_k="Q8_0", kv_cache_type_v="Q4_0")
+
+            self.assertGreater(f16["kv_cache_estimate_bytes"], q8["kv_cache_estimate_bytes"])
+            self.assertGreater(q8["kv_cache_estimate_bytes"], q5["kv_cache_estimate_bytes"])
+            self.assertGreater(q5["kv_cache_estimate_bytes"], q4["kv_cache_estimate_bytes"])
+            self.assertEqual(mixed["kv_cache_type"], "Q8_0/Q4_0")
+
+            ram_kv = ns["preflight_model"]("llama.gguf", 16384, flash_attn=True, kv_cache_type_k="F16", kv_cache_type_v="F16", offload_kqv=False)
+            self.assertFalse(ram_kv["offload_kqv"])
+            self.assertEqual(ram_kv["ram_kv_estimate_bytes"], ram_kv["kv_cache_estimate_bytes"])
+            self.assertGreaterEqual(ram_kv["n_gpu_layers"], f16["n_gpu_layers"])
+
+            credited = ns["preflight_model"]("llama.gguf", 16384, flash_attn=True, kv_cache_type_k="Q4_0", kv_cache_type_v="Q4_0", credit_vram_bytes=6 * 1024 ** 3)
+            self.assertGreater(credited["usable_vram_bytes"], q4["usable_vram_bytes"])
+            self.assertEqual(credited["credited_vram_bytes"], 6 * 1024 ** 3)
+
+    def test_oom_recovery_build_load_attempts_progression(self):
+        ns = load_server_parts("_KV_FALLBACK_CODES", "_kv_type_code", "_build_load_attempts", extra={
+            "llama_cpp": types.SimpleNamespace(GGML_TYPE_F16=1, GGML_TYPE_Q8_0=8, GGML_TYPE_Q5_1=7, GGML_TYPE_Q4_0=2),
+        })
+        plan = {
+            "n_gpu_layers": 24,
+            "kv_cache_type_k": "F16",
+            "kv_cache_type_v": "F16",
+            "kv_type_k": 1,
+            "kv_type_v": 1,
+            "flash_attn": True,
+            "offload_kqv": True,
+        }
+        attempts = ns["_build_load_attempts"](plan, 8192)
+        self.assertGreaterEqual(len(attempts), 4)
+        self.assertEqual(attempts[0]["n_gpu_layers"], 24)
+        self.assertEqual(attempts[-1]["n_gpu_layers"], 0)
+        self.assertFalse(attempts[-1]["offload_kqv"])
+        self.assertTrue(any(not a["offload_kqv"] and a["n_gpu_layers"] == 24 for a in attempts))
+
+    def test_custom_sampler_chain_dry_xtc_and_mirostat(self):
+        calls = []
+
+        class FakeSampler:
+            def __init__(self):
+                calls.append(("init",))
+
+            def add_custom(self, fn):
+                calls.append(("custom", fn))
+
+            def add_dry(self, *args):
+                calls.append(("dry", args))
+
+            def add_penalties(self, **kwargs):
+                calls.append(("penalties", kwargs))
+
+            def add_top_k(self, k):
+                calls.append(("top_k", k))
+
+            def add_typical(self, p, min_keep=1):
+                calls.append(("typical", p))
+
+            def add_top_p(self, p, min_keep=1):
+                calls.append(("top_p", p))
+
+            def add_min_p(self, p, min_keep=1):
+                calls.append(("min_p", p))
+
+            def add_xtc(self, *args):
+                calls.append(("xtc", args))
+
+            def add_temp(self, t):
+                calls.append(("temp", t))
+
+            def add_dist(self, seed):
+                calls.append(("dist", seed))
+
+            def add_mirostat(self, *args):
+                calls.append(("mirostat", args))
+
+            def add_mirostat_v2(self, *args):
+                calls.append(("mirostat_v2", args))
+
+        fake_internals = types.SimpleNamespace(LlamaSampler=FakeSampler)
+        fake_llama_cpp = types.ModuleType("llama_cpp")
+        fake_llama_cpp._internals = fake_internals
+
+        ns = load_server_parts(
+            "DRY_DEFAULT_BASE",
+            "DRY_DEFAULT_ALLOWED_LENGTH",
+            "DRY_DEFAULT_PENALTY_LAST_N",
+            "DRY_DEFAULT_SEQUENCE_BREAKERS",
+            "_extract_sampler_params",
+            "_build_custom_sampler_chain",
+            extra={"inspect": inspect, "Tuple": Tuple, "llama_cpp": fake_llama_cpp},
+        )
+        llm = types.SimpleNamespace(_model=object(), _n_vocab=32000, _n_ctx_train=8192, _seed=42, last_n_tokens_size=512)
+        orig = lambda *a, **kw: "ORIGINAL_SAMPLER"
+
+        with mock.patch.dict(sys.modules, {"llama_cpp": fake_llama_cpp}):
+            # Off -> delegates cleanly to llama-cpp-python original init_sampler
+            self.assertEqual(ns["_build_custom_sampler_chain"](llm, orig, {}), "ORIGINAL_SAMPLER")
+
+            # DRY + XTC active
+            res_xtc = ns["_build_custom_sampler_chain"](
+                llm,
+                orig,
+                {"dry_multiplier": 0.8, "xtc_probability": 0.2, "xtc_threshold": 0.15},
+                temp=0.7,
+            )
+            self.assertIsInstance(res_xtc, FakeSampler)
+
+            # DRY + Mirostat v2 active
+            res_miro = ns["_build_custom_sampler_chain"](
+                llm,
+                orig,
+                {"dry_multiplier": 0.8},
+                mirostat_mode=2,
+                temp=0.7,
+            )
+            self.assertIsInstance(res_miro, FakeSampler)
+            names = [c[0] for c in calls]
+            self.assertIn("dry", names)
+            self.assertIn("xtc", names)
+            self.assertIn("mirostat_v2", names)
+
+    def test_full_reasoning_tag_normalization_and_speech_scrubbing(self):
+        ns = load_server_parts(
+            "_normalize_reasoning_tags",
+            "_strip_reasoning_blocks",
+            "_strip_think_blocks",
+            "_ChannelNormalizer",
+            "_clean_text_for_speech",
+        )
+        norm = ns["_normalize_reasoning_tags"]
+        strip = ns["_strip_reasoning_blocks"]
+        speech = ns["_clean_text_for_speech"]
+
+        harmony = "<|start|>assistant<|channel|>analysis<|message|>plan step<|end|><|start|>assistant<|channel|>final<|message|>Visible answer."
+        self.assertIn("<think>", norm(harmony))
+        self.assertEqual(strip(harmony).strip(), "Visible answer.")
+        self.assertEqual(speech("<thought>secret</thought>Hello [THINK]hidden[/THINK] world!"), "Hello world!")
+        self.assertEqual(speech(harmony), "Visible answer.")
+
+        ch = ns["_ChannelNormalizer"]()
+        streamed = "".join(ch.feed(harmony[i:i+5]) for i in range(0, len(harmony), 5)) + ch.flush()
+        self.assertIn("<think>", streamed)
+        self.assertEqual(strip(streamed).strip(), "Visible answer.")
+
+    def test_hf_search_list_and_gguf_magic_validation(self):
+        ns = load_server_parts(
+            "_QUANT_QUERY_RE",
+            "_HF_REPO_ID_RE",
+            "_is_mmproj_filename",
+            "_search_hf_gguf_repos",
+            "_validate_hf_repo_id",
+            "_list_hf_repo_ggufs",
+            "_validate_gguf_magic",
+            extra={
+                "HTTPException": HTTPError,
+                "GIB": 1024 ** 3,
+                "parse_split_gguf_name": model_registry.parse_split_gguf_name,
+            },
+        )
+        fake_resp = types.SimpleNamespace(
+            raise_for_status=lambda: None,
+            json=lambda: [
+                {"id": "user/private-repo", "downloads": 9999, "likes": 100, "private": True},
+                {"id": "unsloth/Qwen3-8B-GGUF", "downloads": 50000, "likes": 400, "private": False},
+            ],
+        )
+        fake_requests = types.SimpleNamespace(get=mock.Mock(return_value=fake_resp))
+        with mock.patch.dict(sys.modules, {"requests": fake_requests}):
+            search_res = ns["_search_hf_gguf_repos"]("qwen3 q4_k_m", limit=5)
+        self.assertEqual(search_res["preferred_quant"], "q4_k_m")
+        self.assertEqual([r["repo_id"] for r in search_res["results"]], ["unsloth/Qwen3-8B-GGUF"])
+
+        fake_hub = types.ModuleType("huggingface_hub")
+        fake_hub.HfApi = lambda: types.SimpleNamespace(
+            model_info=lambda repo_id, files_metadata=True: types.SimpleNamespace(siblings=[
+                types.SimpleNamespace(rfilename="Model-Q4_K_M-00001-of-00002.gguf", size=1000),
+                types.SimpleNamespace(rfilename="Model-Q4_K_M-00002-of-00002.gguf", size=2000),
+                types.SimpleNamespace(rfilename="mmproj-F16.gguf", size=500),
+            ])
+        )
+        with mock.patch.dict(sys.modules, {"huggingface_hub": fake_hub}):
+            listed = ns["_list_hf_repo_ggufs"]("https://huggingface.co/owner/repo")
+        self.assertEqual(listed["repo_id"], "owner/repo")
+        self.assertEqual(len(listed["models"]), 1)
+        self.assertEqual(listed["models"][0]["part_count"], 2)
+        self.assertEqual(listed["models"][0]["size_bytes"], 3000)
+        self.assertEqual(len(listed["mmprojs"]), 1)
+
+        with tempfile.TemporaryDirectory() as td:
+            good = Path(td) / "good.gguf"
+            bad = Path(td) / "bad.gguf"
+            good.write_bytes(b"GGUF\x03\x00\x00\x00")
+            bad.write_bytes(b"HTML<!doc")
+            ns["_validate_gguf_magic"](good)
+            with self.assertRaises(RuntimeError):
+                ns["_validate_gguf_magic"](bad)
+
+    def test_anthropic_messages_translation_and_streaming(self):
+        ns = load_server_parts(
+            "MAX_N_CTX",
+            "JsonSchemaSpec",
+            "ResponseFormat",
+            "ChatRequest",
+            "Message",
+            "ToolFunctionSpec",
+            "ToolSpec",
+            "AnthropicMessagesRequest",
+            "_anthropic_to_openai_messages",
+            "_anthropic_tools_to_openai",
+            "_openai_finish_to_anthropic_stop",
+            "_openai_response_to_anthropic",
+            "_anthropic_sse",
+            "_normalize_reasoning_tags",
+            "_strip_reasoning_blocks",
+            "_strip_think_blocks",
+            "_ChannelNormalizer",
+            "_ThinkGate",
+            "_anthropic_stream_generator",
+            extra={
+                "json": json,
+                "uuid": uuid,
+                "HTTPException": HTTPError,
+                "_chat_completion_args": lambda req, msgs: {"messages": msgs},
+                "STATE": types.SimpleNamespace(
+                    llm=types.SimpleNamespace(
+                        create_chat_completion=lambda **kw: iter([
+                            {"choices": [{"delta": {"content": "<think>secret</think>Hi!"}, "finish_reason": "stop"}]}
+                        ])
+                    ),
+                    abort_requested=False,
+                    active_sampler_config=None,
+                    end_generation=lambda gid: None,
+                ),
+            },
+        )
+        req = ns["AnthropicMessagesRequest"](
+            model="local-gguf",
+            system=[{"type": "text", "text": "Be concise."}],
+            messages=[
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": "Describe"},
+                        {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "QUJD"}},
+                    ],
+                },
+                {
+                    "role": "assistant",
+                    "content": [{"type": "tool_use", "id": "tu_1", "name": "lookup", "input": {"q": "a"}}],
+                },
+                {
+                    "role": "user",
+                    "content": [{"type": "tool_result", "tool_use_id": "tu_1", "content": "result text"}],
+                },
+            ],
+            tools=[{"name": "lookup", "description": "Lookup item", "input_schema": {"type": "object"}}],
+        )
+        oa_msgs = ns["_anthropic_to_openai_messages"](req)
+        self.assertEqual(oa_msgs[0], {"role": "system", "content": "Be concise."})
+        self.assertEqual(oa_msgs[1]["content"][1]["image_url"]["url"], "data:image/png;base64,QUJD")
+        self.assertEqual(oa_msgs[2]["tool_calls"][0]["function"]["name"], "lookup")
+        self.assertEqual(oa_msgs[3]["role"], "tool")
+        oa_tools = ns["_anthropic_tools_to_openai"](req)
+        self.assertEqual(oa_tools[0]["function"]["name"], "lookup")
+
+        ant_resp = ns["_openai_response_to_anthropic"](
+            "local-gguf",
+            {"choices": [{"message": {"content": "Done"}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 5, "completion_tokens": 2}},
+            "msg_1",
+        )
+        self.assertEqual(ant_resp["stop_reason"], "end_turn")
+        self.assertEqual(ant_resp["content"][0]["text"], "Done")
+
+        sse_text = "".join(ns["_anthropic_stream_generator"]("local-gguf", types.SimpleNamespace(), [], 1, False, False))
+        self.assertIn("event: message_start", sse_text)
+        self.assertIn("event: content_block_delta", sse_text)
+        self.assertIn("Hi!", sse_text)
+        self.assertNotIn("secret", sse_text)
+        self.assertIn("event: message_stop", sse_text)
+
+    def test_engine_info_and_release_zip_preserves_stt_onnx_only(self):
+        fake_lcpp = types.SimpleNamespace(
+            __version__="0.3.35",
+            llama_version=lambda: b"b5000",
+            llama_print_system_info=lambda: b"CUDA = 1",
+        )
+        ns = load_server_parts("_get_llama_engine_info", extra={"llama_cpp": fake_lcpp, "importlib": importlib})
+        info = ns["_get_llama_engine_info"]()
+        self.assertEqual(info["llama_cpp_python"], "0.3.35")
+        self.assertEqual(info["llama_cpp"], "b5000")
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "repo"
+            stage = Path(directory) / "stage"
+            release_zip = Path(directory) / "release.zip"
+            (root / "assets" / "icons").mkdir(parents=True)
+            (root / "backends" / "cuda").mkdir(parents=True)
+            (root / "ghost_models").mkdir(parents=True)
+            (root / "piper_models").mkdir(parents=True)
+            (root / "stt_model").mkdir(parents=True)
+            (root / "GHoSt-Terminal.exe").write_bytes(b"exe")
+            (root / "model_registry.py").write_text("# registry\n", encoding="utf-8")
+            (root / "backends" / "cuda" / "ggml-cuda.dll").write_bytes(b"dll")
+            (root / "ghost_models" / "README.md").write_text("models\n", encoding="utf-8")
+            (root / "piper_models" / "README.md").write_text("voices\n", encoding="utf-8")
+            (root / "piper_models" / "silas.onnx").write_bytes(b"skip-piper")
+            (root / "stt_model" / "encoder_model_int8.onnx").write_bytes(b"keep-stt")
+
+            with mock.patch.object(package_release, "ROOT", root):
+                package_release.stage_clean_release(stage)
+                package_release.build_release_zip(stage, release_zip)
+
+            with zipfile.ZipFile(release_zip, "r") as zf:
+                names = set(zf.namelist())
+            self.assertIn("GHoSt-Terminal/stt_model/encoder_model_int8.onnx", names)
+            self.assertIn("GHoSt-Terminal/source/model_registry.py", names)
+            self.assertNotIn("GHoSt-Terminal/piper_models/silas.onnx", names)
+
+    def test_ui_exposes_upgraded_loader_controls_and_stays_stateless(self):
+        html = (Path(__file__).resolve().parents[1] / "ghost_terminal.html").read_text(encoding="utf-8")
+        for token in (
+            'id="mic-button"',
+            'id="add-model-dir-btn"',
+            'id="mount-external-btn"',
+            'id="model-dirs-chips"',
+            'id="hf-download-dir"',
+            'id="hf-repo-input"',
+            'id="kv-cache-k"',
+            'id="kv-cache-v"',
+            'id="offload-kqv"',
+            'id="dry-multiplier"',
+            'id="dry-base"',
+            'id="dry-allowed-length"',
+            'id="xtc-probability"',
+            'id="xtc-threshold"',
+            'id="mirostat-mode"',
+            'id="mic-device-select"',
+            "function toggleVoiceDictation(",
+            "function pickAndAddModelDir(",
+            "function pickExternalModelFile(",
+            "function searchOrListHfModels(",
+            "function downloadCustomHfModel(",
+            "function onKvConfigChange(",
+            "function normalizeReasoningTags(",
+        ):
+            self.assertIn(token, html)
+
+    def test_startup_banner_ansi_cyan_palette_and_fallback(self):
+        ns = load_server_parts(
+            "GHOST_BANNER",
+            "GHOST_ANSI_BANNER",
+            "_enable_windows_ansi_console",
+            "_select_startup_banner",
+        )
+        ansi_banner = ns["GHOST_ANSI_BANNER"]
+        plain_banner = ns["GHOST_BANNER"]
+
+        # Non-TTY stream falls back cleanly to plain ASCII
+        non_tty = io.StringIO()
+        self.assertEqual(ns["_select_startup_banner"](non_tty), plain_banner)
+
+        # ASCII-only TTY safely falls back to plain ASCII
+        ascii_tty = types.SimpleNamespace(isatty=lambda: True, encoding="ascii")
+        self.assertEqual(ns["_select_startup_banner"](ascii_tty), plain_banner)
+
+        # UTF-8 TTY selects the TrueColor ANSI banner
+        utf8_tty = types.SimpleNamespace(isatty=lambda: True, encoding="utf-8")
+        self.assertEqual(ns["_select_startup_banner"](utf8_tty), ansi_banner)
+
+        # Verify 93-column alignment, cyan/blue palette, subtitles, and absence of PCP magenta letter codes
+        ansi_strip = re.compile(r"\x1b\[[0-9;]*m")
+        lines = ansi_banner.split("\n")
+        self.assertEqual(len(lines), 16)
+        for row_idx in range(1, 11):
+            self.assertEqual(len(ansi_strip.sub("", lines[row_idx])), 93, f"Art row {row_idx} width mismatch")
+        self.assertEqual(len(ansi_strip.sub("", lines[14])), 93)
+        self.assertIn("GHoSt", ansi_banner)
+        self.assertIn("Terminal", ansi_banner)
+        self.assertIn("GPU HOSTED STATIC TERMINAL", ansi_banner)
+        self.assertIn("Local. Offline. Yours.", ansi_banner)
+        self.assertIn("38;2;34;232;242", ansi_banner)
+        self.assertIn("38;2;0;148;186", ansi_banner)
+        self.assertNotIn("255;85;255", ansi_banner)
+        self.assertNotIn("170;0;170", ansi_banner)
 
 
 if __name__ == "__main__":

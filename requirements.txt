@@ -11,6 +11,8 @@ onnxruntime==1.30.0
 sounddevice>=0.4.6
 soundfile>=0.12.1
 requests>=2.31.0
+huggingface-hub>=0.24.0
+tokenizers>=0.20.0
 pypdf>=4.0.0
 python-multipart>=0.0.9
 nvidia-cublas==13.3.0.5; sys_platform == "win32" and platform_machine == "AMD64"

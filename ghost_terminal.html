@@ -1028,6 +1028,103 @@
         }
         .fit-report[data-warning="true"] { border-color: rgba(255, 197, 110, 0.55); }
         .status-line { min-height: 1.3em; color: var(--muted); font-size: 13px; }
+        .mic-btn {
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+        .mic-btn.recording {
+            border-color: var(--danger);
+            color: var(--danger);
+            background: rgba(255, 107, 129, 0.14);
+            animation: ghostMicPulse 1.2s infinite ease-in-out;
+        }
+        @keyframes ghostMicPulse {
+            0%, 100% { box-shadow: 0 0 0 rgba(255, 107, 129, 0.1); }
+            50% { box-shadow: 0 0 12px rgba(255, 107, 129, 0.45); }
+        }
+        .folder-chips {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin-top: 4px;
+        }
+        .folder-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 3px 9px;
+            border-radius: 999px;
+            border: 1px solid var(--line);
+            background: var(--panel-inset);
+            color: var(--muted);
+            font-size: 11.5px;
+            max-width: 100%;
+        }
+        .folder-chip code {
+            font-family: Consolas, "Cascadia Mono", monospace;
+            font-size: 11px;
+            color: var(--text);
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            max-width: 340px;
+        }
+        .folder-chip button {
+            padding: 1px 6px;
+            font-size: 10.5px;
+            border-radius: 999px;
+        }
+        .catalog-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+            gap: 8px;
+        }
+        .catalog-card {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            padding: 10px;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            background: var(--panel-raised);
+        }
+        .catalog-title { font-size: 12.5px; font-weight: 700; color: var(--text); }
+        .catalog-meta { font-size: 11px; color: var(--cyan); }
+        .catalog-desc { font-size: 11.5px; color: var(--muted); line-height: 1.35; flex: 1; }
+        .search-result-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 7px 10px;
+            border: 1px solid var(--line);
+            border-radius: 7px;
+            background: var(--panel-raised);
+            font-size: 12px;
+        }
+        .source-pill {
+            font-size: 10.5px;
+            padding: 2px 7px;
+            border-radius: 999px;
+            border: 1px solid var(--accent-border);
+            color: var(--cyan);
+            background: var(--accent-soft);
+            white-space: nowrap;
+        }
+        .progress-bar-outer {
+            width: 100%;
+            height: 7px;
+            border-radius: 999px;
+            background: var(--panel-raised);
+            border: 1px solid var(--line);
+            overflow: hidden;
+        }
+        .progress-bar-inner {
+            height: 100%;
+            width: 0%;
+            background: var(--cyan);
+            transition: width 0.2s ease;
+        }
         @media (max-width: 760px) {
             .mobile-hamburger { display: inline-flex; }
             .side-rail {
@@ -1127,6 +1224,7 @@
     <button id="attach-file-button" class="secondary" type="button" onclick="document.getElementById('chat-file-input').click()" title="Attach PDF, HTML, code, CSV, JSON, or text files to chat">[ + FILE ]</button>
     <button id="attach-image-button" class="secondary" type="button" onclick="document.getElementById('chat-image-input').click()" title="Attach images (or paste screenshot with Ctrl+V) for Vision models">[ + IMG ]</button>
     <button id="web-toggle-button" class="web-pill" type="button" onclick="toggleWebAccess()" title="Opt-in live web search &amp; URL reader (OFF by default)">WEB: OFF</button>
+    <button id="mic-button" class="secondary mic-btn" type="button" onclick="toggleVoiceDictation()" title="Dictate using offline local Whisper-Base.en Speech-to-Text (0 GB VRAM)">[ MIC ]</button>
     <textarea id="user-input" rows="1" placeholder="Say something..." onkeydown="if(event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); sendMessage(); }"></textarea>
     <button id="send-button" onclick="sendMessage()">SEND</button>
 </div>
@@ -1143,35 +1241,101 @@
         </div>
 
         <div class="control-group">
-            <label>Local GGUF Model (<code>./ghost_models</code>)</label>
+            <label>Local &amp; Shared GGUF Models (<code>./ghost_models</code> + Suite Folders)</label>
             <div style="display: flex; gap: 8px; flex-wrap: wrap;">
                 <select id="model-select" style="flex: 1; min-width: 220px;"></select>
                 <button onclick="checkFit()" id="fit-btn" class="secondary">CHECK FIT</button>
                 <button id="mount-btn" onclick="loadSelectedModel()">MOUNT</button>
                 <button id="unload-btn" onclick="unloadSelectedModel()" class="secondary">UNLOAD</button>
             </div>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 4px;">
+                <button id="add-model-dir-btn" type="button" class="secondary" style="padding: 5px 10px; font-size: 11.5px;" onclick="pickAndAddModelDir()">[ + ADD MODEL FOLDER ]</button>
+                <button id="mount-external-btn" type="button" class="secondary" style="padding: 5px 10px; font-size: 11.5px;" onclick="pickExternalModelFile()">[ MOUNT EXTERNAL FILE... ]</button>
+                <small style="margin: 0;">Shared via <code>~/.ghost/suite_paths.json</code> without copying files.</small>
+            </div>
+            <div id="model-dirs-chips" class="folder-chips"></div>
         </div>
 
+        <details id="hf-downloader-details" style="border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: var(--panel-inset);">
+            <summary style="cursor: pointer; color: var(--cyan); font-weight: 700; font-size: 13px;">Get More GGUF Models (Hugging Face Search &amp; Downloader)</summary>
+            <div style="display: flex; flex-direction: column; gap: 10px; margin-top: 10px;">
+                <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+                    <label for="hf-download-dir" style="font-size: 12px; color: var(--muted); white-space: nowrap;">Download Folder:</label>
+                    <select id="hf-download-dir" style="flex: 1; min-width: 200px; padding: 6px 10px; font-size: 12px;" onchange="persistDownloadDir(this.value)"></select>
+                </div>
+                <div style="font-size: 12px; color: var(--muted);">Starter presets (resumable <code>.part</code> downloads with GGUF magic validation and vision <code>mmproj</code> pairing):</div>
+                <div id="model-catalog-grid" class="catalog-grid"></div>
+                <div style="display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px solid var(--line);">
+                    <label for="hf-repo-input" style="font-size: 12px; color: var(--muted);">Search Hugging Face GGUF Models (keyword, size, quant, or <code>owner/repo</code> URL)</label>
+                    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                        <input type="text" id="hf-repo-input" style="flex: 1; min-width: 200px;" placeholder="e.g. gemma 4 12b q4, qwen3 8b, or owner/repo" onkeydown="if (event.key === 'Enter') { event.preventDefault(); searchOrListHfModels(); }">
+                        <button type="button" class="secondary" onclick="searchOrListHfModels()">SEARCH / LIST</button>
+                    </div>
+                    <div id="hf-search-results" style="display: none; flex-direction: column; gap: 6px; max-height: 220px; overflow-y: auto;"></div>
+                    <div id="hf-files-picker" style="display: none; gap: 8px; flex-wrap: wrap; align-items: center;">
+                        <select id="hf-file-select" style="flex: 1; min-width: 200px;"></select>
+                        <select id="hf-mmproj-select" style="flex: 1; min-width: 160px;">
+                            <option value="">No mmproj (text only)</option>
+                        </select>
+                        <button type="button" onclick="downloadCustomHfModel()">DOWNLOAD SELECTED</button>
+                    </div>
+                </div>
+                <div id="dl-progress-wrap" style="display: none; flex-direction: column; gap: 5px; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--accent-border); background: var(--accent-soft);">
+                    <div style="display: flex; justify-content: space-between; font-size: 12px;">
+                        <span id="dl-stage-text">Downloading...</span>
+                        <span id="dl-percent-text">0%</span>
+                    </div>
+                    <div class="progress-bar-outer"><div id="dl-progress-bar" class="progress-bar-inner"></div></div>
+                    <div style="display: flex; justify-content: flex-end;">
+                        <button type="button" id="dl-cancel-btn" class="secondary" style="padding: 3px 10px; font-size: 11.5px; color: var(--warn);" onclick="cancelModelDownload()">CANCEL DOWNLOAD</button>
+                    </div>
+                </div>
+                <div id="dl-status-msg" class="status-line"></div>
+            </div>
+        </details>
+
         <div class="control-group">
-            <label for="mmproj-select">Vision Projector (<code>mmproj*.gguf</code> &mdash; optional for image input)</label>
+            <label for="mmproj-select">Vision Projector (<code>mmproj*.gguf</code> optional for image input)</label>
             <select id="mmproj-select" onchange="updateMmprojHint()">
                 <option value="auto">Auto-detect matching mmproj (Recommended)</option>
                 <option value="none">Disabled (Text-only mode)</option>
             </select>
-            <small id="vision-status-note">Auto-pairs matching <code>*mmproj*.gguf</code> projectors placed in <code>./ghost_models</code> for multimodal vision models.</small>
+            <small id="vision-status-note">Auto-pairs matching <code>*mmproj*.gguf</code> projectors placed in your model folders.</small>
         </div>
 
         <div class="control-grid">
             <div class="control-group">
                 <label>Hardware &amp; VRAM Preflight</label>
                 <div id="fit-report" class="fit-report">Click CHECK FIT or MOUNT to calculate optimal GPU layer offload.</div>
-                <label style="margin-top: 6px; font-weight: 500;"><input type="checkbox" id="flash-attn" checked> Flash Attention (recommended)</label>
-                <small>Enables Q8_0 KV-cache compression to fit more layers &amp; context in VRAM.</small>
+                <div class="control-grid" style="margin-top: 6px;">
+                    <div class="control-group">
+                        <label for="kv-cache-k" style="font-size: 12px;">KV Cache K</label>
+                        <select id="kv-cache-k" onchange="onKvConfigChange()">
+                            <option value="auto">Auto (step down on fit)</option>
+                            <option value="F16">F16 (Full 16-bit)</option>
+                            <option value="Q8_0">Q8_0 (8-bit quantized)</option>
+                            <option value="Q5_1">Q5_1 (5-bit quantized)</option>
+                            <option value="Q4_0">Q4_0 (4-bit max savings)</option>
+                        </select>
+                    </div>
+                    <div class="control-group">
+                        <label for="kv-cache-v" style="font-size: 12px;">KV Cache V</label>
+                        <select id="kv-cache-v" onchange="onKvConfigChange()">
+                            <option value="auto">Auto (step down on fit)</option>
+                            <option value="F16">F16 (Full 16-bit)</option>
+                            <option value="Q8_0">Q8_0 (8-bit quantized)</option>
+                            <option value="Q5_1">Q5_1 (5-bit quantized)</option>
+                            <option value="Q4_0">Q4_0 (4-bit max savings)</option>
+                        </select>
+                    </div>
+                </div>
+                <label style="margin-top: 6px; font-weight: 500;"><input type="checkbox" id="flash-attn" checked onchange="onKvConfigChange()"> Flash Attention (required for quantized KV cache)</label>
+                <label style="margin-top: 4px; font-weight: 500;"><input type="checkbox" id="offload-kqv" checked onchange="onKvConfigChange()"> Keep KV cache in VRAM (uncheck to offload KV to system RAM)</label>
             </div>
             <div class="control-group">
                 <label for="context-size">Context Length</label>
                 <input type="number" id="context-size" min="512" max="262144" step="1" value="8192">
-                <small>Range: 512&ndash;262,144 tokens (VRAM &amp; model permitting). Use CHECK FIT to verify.</small>
+                <small>Range: 512 to 262,144 tokens (VRAM &amp; model permitting). Use CHECK FIT to verify.</small>
                 <label for="chat-format" style="margin-top: 6px;">Chat Template</label>
                 <select id="chat-format">
                     <option value="auto">Auto (use GGUF metadata)</option>
@@ -1223,6 +1387,40 @@
                 <label style="margin-top: 8px;"><input type="checkbox" id="show-reasoning" onchange="syncShowReasoning(this.checked)"> Show <code>&lt;think&gt;</code> reasoning disclosure</label>
             </div>
         </div>
+
+        <div class="control-group">
+            <label for="dry-multiplier">DRY Anti-Loop Penalty (<span id="dry-val">0.00</span>)</label>
+            <input type="range" id="dry-multiplier" min="0" max="2" step="0.05" value="0" oninput="document.getElementById('dry-val').innerText = Number(this.value).toFixed(2)">
+            <small>Sequence-aware repetition penalty (0.00 = Off · 0.80 stops phrase loops in long chats without hurting vocabulary).</small>
+        </div>
+
+        <details style="border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; background: var(--panel-inset);">
+            <summary style="cursor: pointer; color: var(--cyan); font-weight: 700; font-size: 12.5px;">Advanced Samplers: DRY Tuning, XTC &amp; Mirostat</summary>
+            <div class="control-grid" style="margin-top: 8px;">
+                <div class="control-group">
+                    <label for="dry-base">DRY Base (<span id="dry-base-val">1.75</span>)</label>
+                    <input type="range" id="dry-base" min="1.1" max="3.0" step="0.05" value="1.75" oninput="document.getElementById('dry-base-val').innerText = Number(this.value).toFixed(2)">
+                    <label for="dry-allowed-length" style="margin-top: 6px;">DRY Allowed Length</label>
+                    <input type="number" id="dry-allowed-length" min="1" max="16" step="1" value="2">
+                    <label for="xtc-probability" style="margin-top: 6px;">XTC Probability (<span id="xtc-prob-val">0.00</span>)</label>
+                    <input type="range" id="xtc-probability" min="0" max="1" step="0.05" value="0" oninput="document.getElementById('xtc-prob-val').innerText = Number(this.value).toFixed(2)">
+                    <label for="xtc-threshold" style="margin-top: 6px;">XTC Threshold (<span id="xtc-thresh-val">0.10</span>)</label>
+                    <input type="range" id="xtc-threshold" min="0.05" max="0.5" step="0.01" value="0.1" oninput="document.getElementById('xtc-thresh-val').innerText = Number(this.value).toFixed(2)">
+                </div>
+                <div class="control-group">
+                    <label for="mirostat-mode">Mirostat Mode</label>
+                    <select id="mirostat-mode">
+                        <option value="0">Off (Standard Top-K/Min-P/Top-P)</option>
+                        <option value="1">Mirostat v1</option>
+                        <option value="2">Mirostat v2</option>
+                    </select>
+                    <label for="mirostat-tau" style="margin-top: 6px;">Mirostat Tau (Target Entropy: <span id="miro-tau-val">5.0</span>)</label>
+                    <input type="range" id="mirostat-tau" min="1" max="10" step="0.1" value="5" oninput="document.getElementById('miro-tau-val').innerText = Number(this.value).toFixed(1)">
+                    <label for="mirostat-eta" style="margin-top: 6px;">Mirostat Eta (Learning Rate: <span id="miro-eta-val">0.10</span>)</label>
+                    <input type="range" id="mirostat-eta" min="0.01" max="0.5" step="0.01" value="0.1" oninput="document.getElementById('miro-eta-val').innerText = Number(this.value).toFixed(2)">
+                </div>
+            </div>
+        </details>
 
         <div class="control-grid">
             <div class="control-group">
@@ -1284,7 +1482,7 @@
         </div>
 
         <div class="section-card">
-            <strong class="section-title">Voice &amp; Display</strong>
+            <strong class="section-title">Voice, Microphone &amp; Display</strong>
             <div class="control-grid">
                 <div class="control-group">
                     <label for="app-tts-voice">Read-Aloud Voice (<code>./piper_models</code>)</label>
@@ -1292,11 +1490,19 @@
                         <option value="silas">Silas</option>
                         <option value="kara">Kara</option>
                     </select>
-                    <small>Local Piper TTS &mdash; runs offline with 0 GB VRAM.</small>
+                    <small>Local Piper TTS runs offline with 0 GB VRAM.</small>
                 </div>
                 <div class="control-group" style="justify-content: center;">
                     <label><input type="checkbox" id="app-show-reasoning" onchange="syncShowReasoning(this.checked)"> Show <code>&lt;think&gt;</code> reasoning disclosure in chat</label>
                 </div>
+            </div>
+            <div class="control-group" style="margin-top: 6px;">
+                <label for="mic-device-select">Voice Dictation Microphone (Offline Whisper ONNX, 0 GB VRAM)</label>
+                <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                    <select id="mic-device-select" style="flex: 1; min-width: 200px;"></select>
+                    <button type="button" id="test-mic-btn" class="secondary" onclick="testHostMicrophone()">TEST MIC</button>
+                </div>
+                <small id="mic-test-result">Uses local Whisper-Base.en ONNX on CPU with zero GPU VRAM impact.</small>
             </div>
         </div>
 
@@ -1396,6 +1602,11 @@
     let currentVisionCapable = false;
     let availableModels = [];
     let availableMmprojs = [];
+    let availableModelDirs = [];
+    let selectedHfRepo = "";
+    let dlPollTimer = null;
+    let hostMicRecording = false;
+    let voiceDraftBase = "";
     const conversation = [];
     let pendingAttachments = [];
     let editingIndex = null;
@@ -1613,7 +1824,12 @@
             chat_format: el("chat-format").value,
             system_prompt: el("system-prompt").value,
             tts_voice: el("tts-voice").value || "silas",
+            mic_device: el("mic-device-select")?.value || (lastSettings && lastSettings.mic_device) || "auto",
+            download_dir: el("hf-download-dir")?.value || (lastSettings && lastSettings.download_dir) || "",
             flash_attn: el("flash-attn").checked,
+            offload_kqv: el("offload-kqv") ? el("offload-kqv").checked : true,
+            kv_cache_type_k: el("kv-cache-k")?.value || (lastSettings && lastSettings.kv_cache_type_k) || "auto",
+            kv_cache_type_v: el("kv-cache-v")?.value || (lastSettings && lastSettings.kv_cache_type_v) || "auto",
             show_reasoning: el("show-reasoning").checked,
             ui_theme: el("ui-theme-select")?.value || (lastSettings && lastSettings.ui_theme) || "ghost-cyan",
             ui_icon_style: el("ui-icon-style-select")?.value || (lastSettings && lastSettings.ui_icon_style) || "auto",
@@ -1629,6 +1845,15 @@
             top_k: Number(el("top-k-sampler").value),
             repeat_penalty: Number(el("repeat-penalty").value),
             presence_penalty: Number(el("presence-penalty").value),
+            dry_multiplier: Number(el("dry-multiplier")?.value ?? 0),
+            dry_base: Number(el("dry-base")?.value ?? 1.75),
+            dry_allowed_length: Number(el("dry-allowed-length")?.value ?? 2),
+            dry_penalty_last_n: Number((lastSettings && lastSettings.dry_penalty_last_n) ?? 1024),
+            xtc_probability: Number(el("xtc-probability")?.value ?? 0),
+            xtc_threshold: Number(el("xtc-threshold")?.value ?? 0.1),
+            mirostat_mode: Number(el("mirostat-mode")?.value ?? 0),
+            mirostat_tau: Number(el("mirostat-tau")?.value ?? 5.0),
+            mirostat_eta: Number(el("mirostat-eta")?.value ?? 0.1),
             seed: el("seed").value === "" ? null : Number(el("seed").value),
             max_tokens: Number(el("max-tokens").value),
             stop_sequences: el("stop-sequences").value,
@@ -1677,8 +1902,13 @@
         if (el("mmproj-select") && s.mmproj_model) el("mmproj-select").value = s.mmproj_model;
         el("chat-format").value = s.chat_format || "auto";
         el("flash-attn").checked = s.flash_attn !== false;
+        if (el("offload-kqv")) el("offload-kqv").checked = s.offload_kqv !== false;
+        if (el("kv-cache-k")) el("kv-cache-k").value = s.kv_cache_type_k || s.kv_cache_type || "auto";
+        if (el("kv-cache-v")) el("kv-cache-v").value = s.kv_cache_type_v || s.kv_cache_type || "auto";
         syncShowReasoning(s.show_reasoning === true);
         if (s.tts_voice) syncVoiceSelect(s.tts_voice);
+        if (el("mic-device-select") && s.mic_device) el("mic-device-select").value = s.mic_device;
+        if (el("hf-download-dir") && s.download_dir) el("hf-download-dir").value = s.download_dir;
         const theme = VALID_UI_THEMES.has(s.ui_theme) ? s.ui_theme : "ghost-cyan";
         const iconStyle = VALID_ICON_STYLES.has(s.ui_icon_style) ? s.ui_icon_style : "auto";
         if (el("ui-theme-select")) el("ui-theme-select").value = theme;
@@ -1698,6 +1928,14 @@
         setSlider("top-k-sampler", "top-k-val", s.top_k ?? 40);
         setSlider("repeat-penalty", "repeat-val", s.repeat_penalty ?? 1.0, 2);
         setSlider("presence-penalty", "presence-val", s.presence_penalty ?? 0, 2);
+        if (el("dry-multiplier")) setSlider("dry-multiplier", "dry-val", s.dry_multiplier ?? 0.0, 2);
+        if (el("dry-base")) setSlider("dry-base", "dry-base-val", s.dry_base ?? 1.75, 2);
+        if (el("dry-allowed-length")) el("dry-allowed-length").value = s.dry_allowed_length ?? 2;
+        if (el("xtc-probability")) setSlider("xtc-probability", "xtc-prob-val", s.xtc_probability ?? 0.0, 2);
+        if (el("xtc-threshold")) setSlider("xtc-threshold", "xtc-thresh-val", s.xtc_threshold ?? 0.1, 2);
+        if (el("mirostat-mode")) el("mirostat-mode").value = String(s.mirostat_mode ?? 0);
+        if (el("mirostat-tau")) setSlider("mirostat-tau", "miro-tau-val", s.mirostat_tau ?? 5.0, 1);
+        if (el("mirostat-eta")) setSlider("mirostat-eta", "miro-eta-val", s.mirostat_eta ?? 0.1, 2);
         el("seed").value = s.seed ?? "";
         el("max-tokens").value = s.max_tokens ?? 512;
         el("stop-sequences").value = s.stop_sequences || "";
@@ -1718,6 +1956,7 @@
         el("send-button").disabled = !enabled;
         if (el("attach-file-button")) el("attach-file-button").disabled = !enabled;
         if (el("attach-image-button")) el("attach-image-button").disabled = !enabled;
+        if (el("mic-button")) el("mic-button").disabled = !enabled;
     }
 
     async function persistSettings() {
@@ -1776,13 +2015,20 @@
             const data = await api("/models");
             availableModels = Array.isArray(data.data) ? data.data : [];
             availableMmprojs = Array.isArray(data.mmprojs) ? data.mmprojs : [];
+            if (Array.isArray(data.model_dirs)) {
+                availableModelDirs = data.model_dirs;
+                renderModelDirs();
+            }
             const select = el("model-select");
             select.innerHTML = "";
             availableModels.forEach(m => {
                 const opt = document.createElement("option");
                 opt.value = m.id;
                 const visionTag = m.auto_mmproj ? " [VISION]" : "";
-                opt.innerText = `${m.id} (file ${m.file_size_gib} GiB)${visionTag}`;
+                const splitTag = Number(m.part_count || 1) > 1 ? ` [${m.part_count} parts]` : "";
+                const sourceTag = m.external ? " [EXTERNAL]" : "";
+                opt.innerText = `${m.id} (file ${m.file_size_gib} GiB)${splitTag}${visionTag}${sourceTag}`;
+                if (m.source_dir) opt.title = m.path || m.source_dir;
                 select.appendChild(opt);
             });
             if (lastSettings && lastSettings.model && availableModels.some(m => m.id === lastSettings.model)) {
@@ -1812,11 +2058,16 @@
                 mmSelect.value = hasOpt ? prevMm : "auto";
             }
             updateMmprojHint();
-            if (availableModels.length === 0) setMessage("No GGUF models found. Drop .gguf files into the ghost_models folder, then reopen CONFIG.");
+            if (availableModels.length === 0) setMessage("No GGUF models found. Add a folder, drop .gguf files into ./ghost_models, or use the downloader above.");
         } catch (e) {
             setStatus("API OFFLINE", "var(--danger)");
             setMessage(e.message);
         }
+    }
+
+    function onKvConfigChange() {
+        const select = el("model-select");
+        if (select && select.value) checkFit();
     }
 
     async function checkFit() {
@@ -1834,6 +2085,9 @@
                 model: settings.model,
                 n_ctx: settings.n_ctx,
                 flash_attn: settings.flash_attn,
+                offload_kqv: settings.offload_kqv,
+                kv_cache_type_k: settings.kv_cache_type_k || "auto",
+                kv_cache_type_v: settings.kv_cache_type_v || "auto",
                 mmproj_model: settings.mmproj_model || "auto"
             }));
             const offload = plan.n_gpu_layers === 0
@@ -1843,9 +2097,15 @@
             const maxCtxNote = plan.model_context_length
                 ? ` · ${plan.model_context_length.toLocaleString()} max model ctx`
                 : "";
+            const kvLoc = plan.n_gpu_layers === 0
+                ? "System RAM (CPU)"
+                : (plan.offload_kqv ? "VRAM" : "System RAM (offloaded)");
+            const creditNote = Number(plan.credited_vram_bytes || 0) > 0
+                ? ` · +${gib(plan.credited_vram_bytes)} GiB credited from resident model`
+                : "";
             const details = [
                 `${plan.architecture} · ${plan.quantization} · ${plan.parameter_count.toLocaleString()} parameters${maxCtxNote}`,
-                `${plan.weight_gib.toFixed(2)} GiB weights · ${gib(plan.kv_cache_estimate_bytes)} GiB est. KV/state · ${gib(plan.compute_reserve_bytes)} GiB compute reserve`,
+                `${plan.weight_gib.toFixed(2)} GiB weights · ${gib(plan.kv_cache_estimate_bytes)} GiB est. KV/state (${kvLoc}) · ${gib(plan.compute_reserve_bytes)} GiB reserve${creditNote}`,
                 `KV cache: ${plan.kv_cache_type} (${plan.kv_method}) · Flash Attn: ${plan.flash_attn ? "ON" : "OFF"}`,
                 `${offload} · ${plan.gpu_name || "NVIDIA GPU unavailable"}`
             ];
@@ -1879,6 +2139,9 @@
                 n_ctx: settings.n_ctx,
                 chat_format: settings.chat_format,
                 flash_attn: settings.flash_attn,
+                offload_kqv: settings.offload_kqv,
+                kv_cache_type_k: settings.kv_cache_type_k || "auto",
+                kv_cache_type_v: settings.kv_cache_type_v || "auto",
                 mmproj_model: settings.mmproj_model || "auto"
             }));
             currentModel = model;
@@ -1891,7 +2154,8 @@
             const plan = loaded.preflight;
             const offload = plan.n_gpu_layers === 0 ? "CPU-only" : `${plan.n_gpu_layers}/${plan.total_layers} GPU layers`;
             const visionNote = loaded.mmproj_model ? ` · Vision: ${loaded.mmproj_model}` : "";
-            el("fit-report").innerText = `${plan.architecture} · ${plan.quantization} · ${offload}${visionNote}\nKV cache: ${plan.kv_cache_type} · Flash Attn: ${plan.flash_attn ? "ON" : "OFF"}\n${plan.warnings.join("\n")}`.trim();
+            const kvLoc = plan.n_gpu_layers === 0 ? "RAM" : (plan.offload_kqv ? "VRAM" : "RAM");
+            el("fit-report").innerText = `${plan.architecture} · ${plan.quantization} · ${offload}${visionNote}\nKV cache: ${plan.kv_cache_type} (${kvLoc}) · Flash Attn: ${plan.flash_attn ? "ON" : "OFF"}\n${plan.warnings.join("\n")}`.trim();
             setMessage(`Loaded ${model}${loaded.vision_capable ? " with vision support" : ""}. Chat history is kept when switching models.`);
             setChatEnabled(true);
         } catch (e) {
@@ -1920,6 +2184,414 @@
             setMessage(e.message);
         } finally {
             button.disabled = false;
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Multi-Folder Model Registry & External Mount
+    // ------------------------------------------------------------------
+    function renderModelDirs() {
+        const chipsEl = el("model-dirs-chips");
+        const dirSelect = el("hf-download-dir");
+        if (chipsEl) {
+            chipsEl.innerHTML = "";
+            availableModelDirs.forEach(d => {
+                const chip = document.createElement("span");
+                chip.className = "folder-chip" + (d.exists ? "" : " missing");
+                chip.title = d.exists ? d.path : `${d.path} (folder not found)`;
+                const label = document.createElement("span");
+                label.innerText = d.builtin ? `${d.path} (default)` : d.path;
+                chip.appendChild(label);
+                if (!d.builtin && d.source !== "env") {
+                    const rm = document.createElement("button");
+                    rm.type = "button";
+                    rm.className = "folder-chip-rm";
+                    rm.title = "Unlink folder from suite registry (files on disk are untouched)";
+                    rm.innerText = "×";
+                    rm.onclick = () => removeModelDir(d.path);
+                    chip.appendChild(rm);
+                }
+                chipsEl.appendChild(chip);
+            });
+        }
+        if (dirSelect) {
+            const preferred = (lastSettings && lastSettings.download_dir) || dirSelect.value || "";
+            dirSelect.innerHTML = "";
+            availableModelDirs.filter(d => d.exists || d.builtin).forEach(d => {
+                const opt = document.createElement("option");
+                opt.value = d.path;
+                opt.innerText = d.builtin ? `${d.path} (default)` : d.path;
+                dirSelect.appendChild(opt);
+            });
+            if (preferred && Array.from(dirSelect.options).some(o => o.value === preferred)) {
+                dirSelect.value = preferred;
+            }
+        }
+    }
+
+    async function fetchModelDirs() {
+        try {
+            const data = await api("/models/dirs");
+            availableModelDirs = Array.isArray(data.dirs) ? data.dirs : [];
+            renderModelDirs();
+        } catch (e) { /* keep existing */ }
+    }
+
+    async function pickAndAddModelDir() {
+        try {
+            const data = await api("/models/dirs/pick", {method: "POST"});
+            if (data.cancelled) return;
+            if (Array.isArray(data.dirs)) availableModelDirs = data.dirs;
+            renderModelDirs();
+            await fetchModels();
+            setMessage(`Linked model folder: ${data.added || "folder added"}`);
+        } catch (e) {
+            setMessage(`Could not add model folder: ${e.message}`);
+        }
+    }
+
+    async function removeModelDir(dirPath) {
+        try {
+            const data = await api("/models/dirs/remove", jsonPost({path: dirPath}));
+            if (Array.isArray(data.dirs)) availableModelDirs = data.dirs;
+            renderModelDirs();
+            await fetchModels();
+            setMessage(`Unlinked model folder: ${dirPath}`);
+        } catch (e) {
+            setMessage(`Could not remove folder: ${e.message}`);
+        }
+    }
+
+    async function pickExternalModelFile() {
+        try {
+            const data = await api("/models/external/pick", {method: "POST"});
+            if (data.cancelled) return;
+            await fetchModels();
+            const chosenId = data.model && data.model.id;
+            if (chosenId && el("model-select")) {
+                el("model-select").value = chosenId;
+                updateMmprojHint();
+                setMessage(`Selected external model: ${chosenId}`);
+            }
+        } catch (e) {
+            setMessage(`Could not register external file: ${e.message}`);
+        }
+    }
+
+    async function persistDownloadDir(val) {
+        if (!lastSettings) lastSettings = readSettings();
+        lastSettings.download_dir = val || "";
+        try {
+            await persistSettings();
+        } catch (e) { /* ignore */ }
+    }
+
+    // ------------------------------------------------------------------
+    // Hugging Face GGUF Search & Resumable Downloader
+    // ------------------------------------------------------------------
+    async function fetchModelCatalog() {
+        const grid = el("model-catalog-grid");
+        if (!grid) return;
+        try {
+            const data = await api("/models/catalog");
+            const localSet = new Set((data.local_models || []).map(x => String(x).toLowerCase()));
+            const items = Array.isArray(data.catalog) ? data.catalog : [];
+            grid.innerHTML = "";
+            items.forEach(item => {
+                const installed = localSet.has(String(item.save_as || "").toLowerCase());
+                const card = document.createElement("div");
+                card.className = "catalog-card";
+
+                const title = document.createElement("div");
+                title.className = "catalog-title";
+                title.innerText = item.title || item.id;
+                card.appendChild(title);
+
+                const meta = document.createElement("div");
+                meta.className = "catalog-meta";
+                meta.innerText = `${item.category || "Model"} · ${item.size_gb || "?"} GB · ${item.vram_note || ""}`;
+                card.appendChild(meta);
+
+                const desc = document.createElement("div");
+                desc.className = "catalog-desc";
+                desc.innerText = item.description || "";
+                card.appendChild(desc);
+
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = installed ? "secondary" : "";
+                btn.innerText = installed ? "DOWNLOADED" : "DOWNLOAD GGUF";
+                btn.disabled = installed;
+                btn.onclick = () => startCatalogDownload(item.id);
+                card.appendChild(btn);
+
+                grid.appendChild(card);
+            });
+        } catch (e) {
+            grid.innerText = `Could not load starter catalog: ${e.message}`;
+        }
+    }
+
+    async function startCatalogDownload(catalogId) {
+        const msgEl = el("dl-status-msg");
+        const targetDir = el("hf-download-dir")?.value || "";
+        try {
+            if (msgEl) msgEl.innerText = "Starting resumable download...";
+            await api("/models/download", jsonPost({catalog_id: catalogId, target_dir: targetDir}));
+            startDownloadPolling();
+        } catch (e) {
+            if (msgEl) msgEl.innerText = `Download error: ${e.message}`;
+        }
+    }
+
+    async function searchOrListHfModels() {
+        const input = el("hf-repo-input");
+        const resultsEl = el("hf-search-results");
+        const pickerEl = el("hf-files-picker");
+        const msgEl = el("dl-status-msg");
+        const query = (input?.value || "").trim();
+        if (!query) {
+            if (msgEl) msgEl.innerText = "Enter a model name, quant keyword, or owner/repo.";
+            return;
+        }
+        const cleaned = query.replace(/^https?:\/\/huggingface\.co\//i, "").replace(/\/+$/, "");
+        if (/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/.test(cleaned) && !cleaned.includes(" ")) {
+            await listHfRepoFiles(cleaned);
+            return;
+        }
+        if (pickerEl) pickerEl.style.display = "none";
+        if (resultsEl) {
+            resultsEl.style.display = "flex";
+            resultsEl.innerHTML = "<small>Searching Hugging Face for GGUF repos...</small>";
+        }
+        try {
+            const data = await api(`/models/hf-search?q=${encodeURIComponent(query)}&limit=12`);
+            const rows = Array.isArray(data.results) ? data.results : [];
+            if (!resultsEl) return;
+            resultsEl.innerHTML = "";
+            if (!rows.length) {
+                resultsEl.innerHTML = "<small>No matching GGUF repositories found.</small>";
+                return;
+            }
+            rows.forEach(r => {
+                const row = document.createElement("div");
+                row.className = "search-result-row";
+                const info = document.createElement("div");
+                info.innerHTML = `<strong>${escapeHtml(r.repo_id)}</strong><br><small>${Number(r.downloads || 0).toLocaleString()} downloads · ${Number(r.likes || 0).toLocaleString()} likes${r.gated ? " · gated" : ""}</small>`;
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = "secondary";
+                btn.innerText = "LIST GGUFS";
+                btn.onclick = () => listHfRepoFiles(r.repo_id, data.preferred_quant || "");
+                row.appendChild(info);
+                row.appendChild(btn);
+                resultsEl.appendChild(row);
+            });
+        } catch (e) {
+            if (resultsEl) resultsEl.innerHTML = `<small>${escapeHtml(e.message)}</small>`;
+        }
+    }
+
+    async function listHfRepoFiles(repoId, preferredQuant = "") {
+        const pickerEl = el("hf-files-picker");
+        const fileSel = el("hf-file-select");
+        const mmSel = el("hf-mmproj-select");
+        const msgEl = el("dl-status-msg");
+        selectedHfRepo = repoId;
+        if (msgEl) msgEl.innerText = `Listing GGUF files in ${repoId}...`;
+        try {
+            const data = await api(`/models/hf-files?repo_id=${encodeURIComponent(repoId)}`);
+            const models = Array.isArray(data.models) ? data.models : [];
+            const mmprojs = Array.isArray(data.mmprojs) ? data.mmprojs : [];
+            if (!models.length) {
+                if (msgEl) msgEl.innerText = `No .gguf files found in ${repoId}.`;
+                if (pickerEl) pickerEl.style.display = "none";
+                return;
+            }
+            if (fileSel) {
+                fileSel.innerHTML = "";
+                models.forEach(m => {
+                    const opt = document.createElement("option");
+                    opt.value = m.filename;
+                    const splitNote = Number(m.part_count || 1) > 1 ? ` · ${m.part_count} split parts` : "";
+                    opt.innerText = `${m.local_name || m.filename} (${m.size_gb} GB${splitNote})`;
+                    fileSel.appendChild(opt);
+                });
+                const q = (preferredQuant || "").toLowerCase();
+                if (q) {
+                    const match = models.find(m => String(m.local_name || m.filename).toLowerCase().includes(q));
+                    if (match) fileSel.value = match.filename;
+                }
+            }
+            if (mmSel) {
+                mmSel.innerHTML = '<option value="">No mmproj (text only)</option>';
+                mmprojs.forEach(mm => {
+                    const opt = document.createElement("option");
+                    opt.value = mm.filename;
+                    opt.innerText = `${mm.local_name || mm.filename} (${mm.size_gb} GB)`;
+                    mmSel.appendChild(opt);
+                });
+            }
+            if (pickerEl) pickerEl.style.display = "flex";
+            if (msgEl) msgEl.innerText = `Ready: ${models.length} GGUF option(s) in ${repoId}.`;
+        } catch (e) {
+            if (msgEl) msgEl.innerText = `Could not inspect ${repoId}: ${e.message}`;
+        }
+    }
+
+    async function downloadCustomHfModel() {
+        const fileSel = el("hf-file-select");
+        const mmSel = el("hf-mmproj-select");
+        const msgEl = el("dl-status-msg");
+        const filename = fileSel ? fileSel.value : "";
+        if (!selectedHfRepo || !filename) {
+            if (msgEl) msgEl.innerText = "Search for a repo and pick a GGUF file first.";
+            return;
+        }
+        const mmprojFilename = mmSel ? mmSel.value : "";
+        const targetDir = el("hf-download-dir")?.value || "";
+        try {
+            await api("/models/download", jsonPost({
+                repo_id: selectedHfRepo,
+                filename: filename,
+                mmproj_filename: mmprojFilename || null,
+                target_dir: targetDir
+            }));
+            startDownloadPolling();
+        } catch (e) {
+            if (msgEl) msgEl.innerText = `Download failed to start: ${e.message}`;
+        }
+    }
+
+    function startDownloadPolling() {
+        if (dlPollTimer) clearInterval(dlPollTimer);
+        pollModelDownloadStatus();
+        dlPollTimer = setInterval(pollModelDownloadStatus, 900);
+    }
+
+    async function pollModelDownloadStatus() {
+        const wrap = el("dl-progress-wrap");
+        const stageEl = el("dl-stage-text");
+        const pctEl = el("dl-percent-text");
+        const barEl = el("dl-progress-bar");
+        const msgEl = el("dl-status-msg");
+        try {
+            const st = await api("/models/download/status");
+            if (st.running) {
+                if (wrap) wrap.style.display = "flex";
+                if (stageEl) stageEl.innerText = st.stage || "Downloading...";
+                const pct = Number(st.progress_pct || 0);
+                const spd = st.speed_mbps ? ` (${st.speed_mbps} MB/s)` : "";
+                if (pctEl) pctEl.innerText = `${pct.toFixed(1)}%${spd}`;
+                if (barEl) barEl.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+                if (msgEl) msgEl.innerText = st.filename ? `Saving ${st.filename}` : "";
+                return;
+            }
+            if (dlPollTimer) {
+                clearInterval(dlPollTimer);
+                dlPollTimer = null;
+            }
+            if (wrap) wrap.style.display = "none";
+            if (st.error) {
+                if (msgEl) msgEl.innerText = `Download error: ${st.error}`;
+            } else if (st.last_completed) {
+                if (msgEl) msgEl.innerText = `Ready in folder: ${st.last_completed}`;
+                await Promise.all([fetchModels(), fetchModelCatalog()]);
+            }
+        } catch (e) {
+            if (dlPollTimer) {
+                clearInterval(dlPollTimer);
+                dlPollTimer = null;
+            }
+        }
+    }
+
+    async function cancelModelDownload() {
+        try {
+            await api("/models/download/cancel", {method: "POST"});
+            if (el("dl-stage-text")) el("dl-stage-text").innerText = "Cancelling...";
+        } catch (e) { /* ignore */ }
+    }
+
+    // ------------------------------------------------------------------
+    // Offline Whisper Dictation (0 GB VRAM)
+    // ------------------------------------------------------------------
+    async function fetchInputDevices() {
+        const sel = el("mic-device-select");
+        if (!sel) return;
+        try {
+            const data = await api("/audio/devices");
+            const current = (lastSettings && lastSettings.mic_device) || data.selected || "auto";
+            sel.innerHTML = "";
+            (data.devices || []).forEach(d => {
+                const opt = document.createElement("option");
+                opt.value = d.id;
+                opt.innerText = d.label || d.name || d.id;
+                sel.appendChild(opt);
+            });
+            if (Array.from(sel.options).some(o => o.value === current)) sel.value = current;
+        } catch (e) { /* keep current */ }
+    }
+
+    async function testHostMicrophone() {
+        const btn = el("test-mic-btn");
+        const out = el("mic-test-result");
+        const device = el("mic-device-select")?.value || "auto";
+        if (btn) btn.disabled = true;
+        if (out) out.innerText = "Listening for 0.75s...";
+        try {
+            const res = await api(`/audio/test?device=${encodeURIComponent(device)}`, {method: "POST"});
+            if (out) {
+                out.innerText = res.heard_signal
+                    ? `Signal detected on ${res.device} (peak ${res.peak}, RMS ${res.rms}).`
+                    : `Recorded from ${res.device}, very quiet signal (peak ${res.peak}).`;
+            }
+        } catch (e) {
+            if (out) out.innerText = `Mic test failed: ${e.message}`;
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    }
+
+    async function toggleVoiceDictation() {
+        const btn = el("mic-button");
+        const input = el("user-input");
+        if (!btn || !input || isGenerating) return;
+        if (hostMicRecording) {
+            hostMicRecording = false;
+            btn.classList.remove("recording");
+            btn.disabled = true;
+            btn.innerText = "[ ... ]";
+            try {
+                const res = await api("/audio/record/stop", {method: "POST"});
+                const spoken = String(res.text || "").trim();
+                if (spoken) {
+                    const prefix = voiceDraftBase.trimEnd();
+                    input.value = prefix ? `${prefix} ${spoken}` : spoken;
+                }
+                setStatus(currentModel ? "ONLINE" : "READY", currentModel ? "var(--aqua)" : "var(--muted)");
+            } catch (e) {
+                setStatus(`Mic error: ${e.message}`, "var(--warn)");
+            } finally {
+                btn.innerText = "[ MIC ]";
+                btn.disabled = !currentModel;
+                input.focus();
+            }
+            return;
+        }
+
+        voiceDraftBase = input.value || "";
+        try {
+            await api("/audio/record/start", {method: "POST"});
+            hostMicRecording = true;
+            btn.classList.add("recording");
+            btn.innerText = "[ REC ]";
+            setStatus("LISTENING (LOCAL WHISPER)...", "var(--warn)");
+        } catch (e) {
+            hostMicRecording = false;
+            btn.classList.remove("recording");
+            btn.innerText = "[ MIC ]";
+            setStatus(`Mic unavailable: ${e.message}`, "var(--warn)");
         }
     }
 
@@ -2321,24 +2993,53 @@
         bodyEl.replaceChildren(fragment);
     }
 
+    function normalizeReasoningTags(rawText) {
+        let out = String(rawText || "");
+        out = out
+            .replace(/<thought>|\[THINK\]/gi, "<think>")
+            .replace(/<\/thought>|\[\/THINK\]/gi, "</think>");
+        if (out.includes("<|channel|>") || out.includes("<|start|>") || out.includes("<|message|>") || out.includes("<|end|>")) {
+            out = out.replace(/<\|start\|>(?:assistant|model|thought)?/gi, "");
+            out = out.replace(/<\|channel\|>(?:analysis|commentary)(?:\s*to=[^\s<]+)?\s*(?:<\|constrain\|>[^\s<]+)?(?:<\|message\|>)?/gi, "<think>");
+            out = out.replace(/<\|channel\|>final\s*(?:<\|constrain\|>[^\s<]+)?(?:<\|message\|>)?/gi, "</think>");
+            out = out.replace(/<\|end\|>/gi, "</think>");
+            out = out.replace(/<\|(?:message|constrain|return|call)\|>/gi, "");
+            if (out.includes("<think>")) {
+                const segs = out.split("<think>");
+                const rebuilt = [segs[0]];
+                for (let i = 1; i < segs.length; i++) {
+                    let s = segs[i];
+                    if (i < segs.length - 1 && !s.includes("</think>")) s += "</think>";
+                    rebuilt.push("<think>" + s);
+                }
+                out = rebuilt.join("");
+            }
+        }
+        return out;
+    }
+
     function splitThinkBlocks(text) {
+        const normalized = normalizeReasoningTags(text);
         const parts = [];
         const pattern = /<think>([\s\S]*?)(?:<\/think>|$)/gi;
         let cursor = 0;
         let match;
-        while ((match = pattern.exec(text)) !== null) {
-            const visible = text.slice(cursor, match.index).replace(/<\/?think>/gi, "");
+        while ((match = pattern.exec(normalized)) !== null) {
+            const visible = normalized.slice(cursor, match.index).replace(/<\/?think>/gi, "");
             if (visible) parts.push({type: "text", content: visible});
             parts.push({type: "reasoning", content: match[1]});
             cursor = pattern.lastIndex;
         }
-        const trailing = text.slice(cursor).replace(/<\/?think>/gi, "");
+        const trailing = normalized.slice(cursor).replace(/<\/?think>/gi, "");
         if (trailing) parts.push({type: "text", content: trailing});
         return parts;
     }
 
     function stripThinkBlocks(text) {
-        return String(text).replace(/<think>[\s\S]*?(?:<\/think>|$)/gi, "").replace(/<\/?think>/gi, "").trim();
+        return normalizeReasoningTags(text)
+            .replace(/<think>[\s\S]*?(?:<\/think>|$)/gi, "")
+            .replace(/<\/?think>/gi, "")
+            .trim();
     }
 
     function extractMessageText(content) {
@@ -2786,6 +3487,15 @@
                     top_k: settings.top_k,
                     repeat_penalty: settings.repeat_penalty,
                     presence_penalty: settings.presence_penalty,
+                    dry_multiplier: settings.dry_multiplier ?? 0,
+                    dry_base: settings.dry_base ?? 1.75,
+                    dry_allowed_length: settings.dry_allowed_length ?? 2,
+                    dry_penalty_last_n: settings.dry_penalty_last_n ?? 1024,
+                    xtc_probability: settings.xtc_probability ?? 0,
+                    xtc_threshold: settings.xtc_threshold ?? 0.1,
+                    mirostat_mode: settings.mirostat_mode ?? 0,
+                    mirostat_tau: settings.mirostat_tau ?? 5.0,
+                    mirostat_eta: settings.mirostat_eta ?? 0.1,
                     seed: settings.seed,
                     stop: stop.length ? stop : null,
                     max_tokens: settings.max_tokens,
@@ -3167,7 +3877,10 @@
         setMessage("Settings are stored beside this app. Nothing leaves your machine.");
         el("settings-modal").style.display = "flex";
         fetchModels();
+        fetchModelDirs();
         fetchVoices();
+        fetchModelCatalog();
+        pollModelDownloadStatus();
     }
 
     function closeSettings() {
@@ -3207,6 +3920,7 @@
         }
         if (el("app-settings-message")) el("app-settings-message").innerText = "Changes save locally beside GHoSt Terminal.";
         fetchVoices();
+        fetchInputDevices();
         el("app-settings-modal").style.display = "flex";
     }
 
@@ -3251,25 +3965,34 @@
         try {
             const info = await api("/info");
             const gpus = (info.gpu_devices && info.gpu_devices.length)
-                ? info.gpu_devices.map(g => `${g.name} (${g.free_gib}/${g.total_gib} GiB free)`).join("; ")
+                ? info.gpu_devices.map(g => `${g.name} (${g.free_gib}/${g.total_gib} GiB free)`).join(", ")
                 : "No dedicated GPU detected (CPU fallback)";
+            const eng = info.engine_versions || {};
+            const engineSummary = `llama-cpp-python ${eng.llama_cpp_python || "unknown"} · llama.cpp ${eng.llama_cpp || "unknown"}`;
+            const kvSummary = info.resident_model && info.kv_cache_type
+                ? `, KV ${info.kv_cache_type}${info.offload_kqv === false ? " in RAM" : ""}`
+                : "";
             const loaded = info.resident_model
-                ? `${info.resident_model}${info.vision_capable ? ` + ${info.mmproj_model || "vision"}` : ""} (ctx ${info.n_ctx || "?"}, GPU layers ${info.gpu_layers ?? "?"}, VRAM ${info.vram_gb ?? 0} GB)`
+                ? `${info.resident_model}${info.vision_capable ? ` + ${info.mmproj_model || "vision"}` : ""} (ctx ${info.n_ctx || "?"}, GPU layers ${info.gpu_layers ?? "?"}, VRAM ${info.vram_gb ?? 0} GB${kvSummary})`
                 : "No model mounted";
             if (gridEl) {
                 gridEl.innerHTML = [
                     `<div><strong>Version:</strong> GHoSt Terminal v${escapeHtml(info.version)} &middot; <strong>Build:</strong> ${info.is_frozen ? "Standalone Executable" : "Python Source"}</div>`,
-                    `<div><strong>System:</strong> ${escapeHtml(info.platform)} &middot; Python ${escapeHtml(info.python_version)}</div>`,
+                    `<div><strong>Inference Engine:</strong> ${escapeHtml(engineSummary)}</div>`,
+                    `<div><strong>System:</strong> ${escapeHtml(info.platform)} &middot; Python ${escapeHtml(info.python_version)} &middot; <strong>Offline STT:</strong> ${info.stt_ready ? "Whisper-Base.en Ready (0 GB VRAM)" : "Missing stt_model"}</div>`,
                     `<div><strong>Compute Backend:</strong> ${escapeHtml(info.backend)} &middot; CPU Threads: ${escapeHtml(info.physical_cores)}</div>`,
                     `<div><strong>GPU(s):</strong> ${escapeHtml(gpus)}</div>`,
-                    `<div><strong>Loaded Model:</strong> ${escapeHtml(loaded)}</div>`
-                ].join("");
+                    `<div><strong>Loaded Model:</strong> ${escapeHtml(loaded)}</div>`,
+                    eng.system_info ? `<div><strong>llama.cpp Build:</strong> <span style="font-size:11px; color:var(--muted);">${escapeHtml(eng.system_info)}</span></div>` : ""
+                ].filter(Boolean).join("");
             }
             if (pathsEl) {
                 pathsEl.innerHTML = "";
                 const pathLabels = [
                     ["App Directory", info.paths?.app_dir],
                     ["GGUF Models", info.paths?.model_dir],
+                    ["Suite Registry", info.paths?.suite_paths_file],
+                    ["Offline STT", info.paths?.stt_dir],
                     ["Sidebar Icons", info.paths?.icons_dir],
                     ["Piper Voices", info.paths?.piper_dir],
                     ["Settings JSON", info.paths?.settings_path],
@@ -3323,7 +4046,7 @@
         } catch (e) {
             setMessage(e.message);
         }
-        await Promise.all([fetchModels(), fetchVoices()]);
+        await Promise.all([fetchModels(), fetchVoices(), fetchModelCatalog()]);
         try {
             const status = await api("/status");
             currentModel = status.resident_model || "";

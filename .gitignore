@@ -28,3 +28,5 @@ ghost_terminal_settings.json
 ghost_terminal_settings.json.tmp
 *.log
 .env
+
+stt_model/*.onnx
