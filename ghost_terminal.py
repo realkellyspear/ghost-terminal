@@ -3314,7 +3314,7 @@ def save_settings(settings: LoaderSettings) -> dict:
     return data
 
 
-app = FastAPI(title="GHoSt Terminal", version="1.1.0", docs_url=None, redoc_url=None)
+app = FastAPI(title="GHoSt Terminal", version="1.2.0", docs_url=None, redoc_url=None)
 
 
 @app.get("/")

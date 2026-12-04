@@ -159,6 +159,7 @@ def build(allow_cpu_only: bool = False) -> None:
             "--hidden-import", "_soundfile",
             "--hidden-import", "terminal_web",
             "--hidden-import", "model_registry",
+            "--collect-binaries", "tokenizers",
             "--hidden-import", "tokenizers",
             "--hidden-import", "huggingface_hub",
             "--hidden-import", "pypdf",
