@@ -8,6 +8,10 @@
 
 **GHoSt Terminal** (**G**PU **Ho**sted **St**atic **Terminal**) is a streamlined, fully local GGUF model loader and desktop chat app for Windows. Drop in a GGUF model, check how it fits your GPU, mount it, and chat. No cloud, no accounts, no telemetry.
 
+<p align="center">
+  <img src="assets/terminal-boot-banner.jpg" alt="GHoSt Terminal TrueColor ANSI cyan pixel-art boot banner in Windows PowerShell" width="720">
+</p>
+
 ## See It in Action
 
 <p align="center">
